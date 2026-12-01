@@ -59,3 +59,11 @@ npm run dev
 - Auth URL Configuration 中须 **追加** `https://stt7l.github.io/yunxiangpu-next/` 为允许的 Redirect URL；保留既有 Site URL 与其他 Redirect URLs。邮箱验证不应关闭；正式面向用户开放注册前检查 SMTP/邮件投递配置。
 - 工作区快照采用乐观版本控制，跨设备更新冲突时由用户选择保留版本并支持导出备份，不静默覆盖新版本。
 - 测试：`node scripts/build.mjs && node --test tests/core.test.mjs tests/ui.test.mjs tests/cloud.test.mjs`。
+
+## v6 · 共享配方管理与账户体验
+
+- 四项主导航（首页、我的厨房、共享库、我的），原材料价格库从首页进入；厨房仍可独立创建个人配方。
+- 共享库支持只读种子配方与独立云覆盖记录；空表保留 58 份种子，删除用墓碑记录，不会因刷新恢复被删除的配方。
+- 应用 `supabase/migrations/202612010002_yunxiangpu_next_shared_recipes.sql` 到与 Next 同一 Supabase 项目：管理员资格由服务端匹配已验证邮箱及 auth.uid()，普通用户只能读取。不要把管理员授权放进用户可编辑的 metadata。原 Demo 表不变。前端在表不可用时保留只读种子，绝不假装发布成功。
+- 图标操作集使用 Lucide 0.468.0（ISC，固定源与许可证）；价格库/访客使用图像生成的原创 16 格素材图集，单个压缩图集按类别渲染。
+- 自动登录开启时使用持久化令牌；关闭后使用当前浏览器标签会话存储，不保存明文密码。密码显示/隐藏为本地交互。

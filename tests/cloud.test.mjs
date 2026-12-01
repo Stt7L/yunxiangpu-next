@@ -42,3 +42,25 @@ test('迁移脚本明确启用行级隔离，仅授权当前账号进行读写',
  assert.match(sql,/revoke all .* from public, anon, authenticated/i);assert.equal((sql.match(/\(select auth\.uid\(\)\) = user_id/g)||[]).length,4);
  assert.match(sql,/new\.revision <> old\.revision \+ 1/);assert.doesNotMatch(sql,/grant .* to anon/i);
 });
+
+test('会话持久化可选，关闭自动登录只在当前标签存储令牌',async()=>{
+ const {sessionPersistence,chooseSessionPersistence,authSessionStorage}=await import('../src/cloud.js');
+ const memory=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}};
+ const local=memory(),temp=memory(),store=authSessionStorage(local,temp),key='yunxiangpu.next.auth.v1';
+ assert.equal(sessionPersistence(local),true);store.setItem(key,'persistent-token-fixture');assert.equal(local.getItem(key),'persistent-token-fixture');
+ chooseSessionPersistence(false,local,temp);assert.equal(local.getItem(key),null);store.setItem(key,'temporary-token-fixture');
+ assert.equal(temp.getItem(key),'temporary-token-fixture');assert.equal(store.getItem(key),'temporary-token-fixture');assert.equal(local.getItem(key),null);
+ store.removeItem(key);assert.equal(temp.getItem(key),null);assert.equal(store.getItem(key),null);
+});
+
+test('共享覆盖记录可增删改，同一个 ID 删除不恢复静态种子；随机池无重复',async()=>{
+ const {SEEDS}=await import('../src/core.js');const {mergeSharedCatalog,randomFeatured}=await import('../src/cloud.js');
+ const a=SEEDS[0],b=SEEDS[1],rows=[{recipe_id:a.id,deleted:true,recipe:null},{recipe_id:b.id,recipe:{...b,name:'更新后的共享配方'},deleted:false},{recipe_id:'new_shared',recipe:{...a,id:'new_shared',name:'添加的共享配方'},deleted:false}];
+ const list=mergeSharedCatalog(SEEDS,rows);assert.equal(list.length,58);assert.equal(list.some(r=>r.id===a.id),false);assert.equal(list.find(r=>r.id===b.id).name,'更新后的共享配方');assert.equal(list.find(r=>r.id==='new_shared').seed,true);
+ assert.equal(new Set(randomFeatured(list,12).map(r=>r.id)).size,12);assert.equal(SEEDS.length,58);
+});
+test('共享 SQL：真实 auth.uid 与已验证邮箱校验，普通用户只有读权限',async()=>{
+ const sql=fs.readFileSync(new URL('../supabase/migrations/202612010002_yunxiangpu_next_shared_recipes.sql',import.meta.url),'utf8');
+ assert.match(sql,/auth\.users[\s\S]*auth\.uid\(\)[\s\S]*1368792662@qq\.com[\s\S]*email_confirmed_at is not null/);
+ assert.match(sql,/enable row level security/);assert.match(sql,/for select to anon, authenticated using \(true\)/);assert.match(sql,/for insert to authenticated with check \(\(select public\.yunxiangpu_next_is_admin\(\)\)\)/);assert.match(sql,/for update to authenticated using \(\(select public\.yunxiangpu_next_is_admin\(\)\)\)/);assert.doesNotMatch(sql,/grant (?:insert|update|delete)[^;]+ to anon/);
+});

@@ -1,5 +1,5 @@
 import { SUPABASE_URL, SUPABASE_PUBLIC_KEY, NEXT_SITE_URL } from './cloud-config.js';
-import { defaultState, sanitizeState, clone } from './core.js';
+import { defaultState, sanitizeState, clone, normalizeRecipe } from './core.js';
 
 const WORKSPACE_TABLE='yunxiangpu_next_workspaces';
 const CLOUD_CACHE_PREFIX='yunxiangpu.next.account.v1.';
@@ -15,7 +15,7 @@ export async function createCloudClient(){
   script.onload=()=>{clearTimeout(timeout);resolve()};script.onerror=()=>{clearTimeout(timeout);script.remove();reject(Error('SDK unavailable'))};document.head.appendChild(script);
  });
  if(!globalThis.supabase?.createClient)throw Error('云端 SDK 加载失败');
- return globalThis.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY,{auth:{storageKey:'yunxiangpu.next.auth.v1',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
+ return globalThis.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLIC_KEY,{auth:{storageKey:'yunxiangpu.next.auth.v1',persistSession:true,storage:authSessionStorage(),autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
 }
 export function supabaseTransport(client){
  return {
@@ -105,4 +105,31 @@ export class CloudWorkspace{
    return false;
   }catch(e){if(this.current(epoch,uid))this.setPhase(cloudError(e));return false}
  }
+}
+
+
+const REMEMBER_KEY='yunxiangpu.next.remember-session.v1';
+export function sessionPersistence(local=globalThis.localStorage){try{return local?.getItem(REMEMBER_KEY)!=='no'}catch{return true}}
+export function chooseSessionPersistence(remember,local=globalThis.localStorage,temporary=globalThis.sessionStorage){
+ try{local?.setItem(REMEMBER_KEY,remember?'yes':'no');const unused=remember?temporary:local;for(const k of ['yunxiangpu.next.auth.v1','yunxiangpu.next.auth.v1-code-verifier','yunxiangpu.next.auth.v1-user'])unused?.removeItem(k)}catch{}
+}
+export function authSessionStorage(local=globalThis.localStorage,temporary=globalThis.sessionStorage){
+ const memory=new Map(),chosen=()=>sessionPersistence(local)?local:temporary;
+ return {getItem(key){try{const store=chosen();return store?store.getItem(key):memory.get(key)??null}catch{return memory.get(key)??null}},setItem(key,value){memory.set(key,value);try{chosen()?.setItem(key,value)}catch{}},removeItem(key){memory.delete(key);for(const store of [local,temporary])try{store?.removeItem(key)}catch{}}};
+}
+const SHARED_TABLE='yunxiangpu_next_shared_recipes';
+export function sharedTransport(client){return {
+ async read(){const {data,error}=await client.from(SHARED_TABLE).select('recipe_id,recipe,deleted,updated_at');if(error)throw error;return data||[]},
+ async isAdmin(){const {data,error}=await client.rpc('yunxiangpu_next_is_admin');if(error)throw error;return data===true},
+ async write(recipe,deleted=false){const {error}=await client.from(SHARED_TABLE).upsert({recipe_id:recipe.id,recipe:deleted?null:recipe,deleted},{onConflict:'recipe_id'});if(error)throw error}
+}}
+export function mergeSharedCatalog(seeds,rows){
+ const items=new Map(seeds.map(r=>[r.id,r]));
+ for(const row of rows||[]){if(typeof row.recipe_id!=='string'||!/^[a-zA-Z0-9_-]{1,128}$/.test(row.recipe_id))continue;
+  if(row.deleted===true){items.delete(row.recipe_id);continue}
+  const r=normalizeRecipe(row.recipe,{id:row.recipe_id});if(r)items.set(row.recipe_id,{...r,seed:true});
+ }return [...items.values()];
+}
+export function randomFeatured(recipes,count=12,random=Math.random){
+ const pool=[...recipes];for(let i=pool.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}return pool.slice(0,count);
 }

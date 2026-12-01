@@ -14,7 +14,7 @@ function harness(){
 }
 test('独立 HTML 真实脚本初始化和五个页面模板',()=>{
  const h=harness();assert.match(h.el('#app').innerHTML,/把喜欢的味道/);assert.match(h.el('#app').innerHTML,/你的配方本还是空白/);assert.match(h.el('#app').innerHTML,/开始制作/);assert.doesNotMatch(h.el('#app').innerHTML,/制作计划/);
- for(const [page,title] of [['recipes','我的配方'],['prices','原材料价格库'],['discover','共享精选'],['me','我的空间'],['home','留在手边']]){
+ for(const [page,title] of [['recipes','我的厨房'],['prices','原材料价格库'],['discover','共享精选'],['me','我的空间'],['home','留在手边']]){
   h.run("openPage("+JSON.stringify(page)+")");assert.ok(h.el('#app').innerHTML.includes(title));assert.match(h.el('#app').innerHTML,/class="mobile-nav"/);assert.match(h.el('#app').innerHTML,/class="desktop-rail"/);
   if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,216);
   if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,58)
@@ -77,4 +77,28 @@ test('价格库内置 14 类使用不同图标；荣誉收藏可重温徽章',()
  h.run("closeOverlay(false);openPage('me');actions['milestone-all']()");assert.match(h.el('#overlay').innerHTML,/荣誉收藏/);assert.match(h.el('#overlay').innerHTML,/milestone-entry/);
  h.run("actions['milestone-view']({dataset:{id:state.milestones[0].id}})");assert.match(h.el('#overlay').innerHTML,/返回荣誉收藏/);
  h.run("closeOverlay(false);actions['auth-open']()");assert.match(h.el('#overlay').innerHTML,/独立 HTML 支持访客模式/);
+});
+
+
+test('四栏导航、厨房三段、圆角排序、共享普通用户只读',()=>{
+ const h=harness();h.run("openPage('recipes')");const body=h.el('#app').innerHTML;
+ assert.equal(h.run('navs.length'),4);assert.match(body,/我的厨房/);assert.doesNotMatch(body,/data-page="prices"|data-tab="missing"/);
+ assert.match(body,/sort-menu/);assert.doesNotMatch(body,/sort-select/);h.run("actions['sort-recipes']({dataset:{sortValue:'cost'}})");assert.equal(h.run('recipeSort'),'cost');
+ h.run("openPage('discover')");assert.doesNotMatch(h.el('#app').innerHTML,/data-action="shared-create"/);
+ h.run("openDetail(SEEDS[0].id)");assert.doesNotMatch(h.el('#overlay').innerHTML,/data-action="shared-edit"|data-action="shared-delete"/);
+ h.run("closeOverlay();actions['shared-create']()");assert.equal(h.run('overlay'),null);
+ h.run("activeUser={id:'qa-admin',email:'1368792662@qq.com'};sharedReady=true;sharedAdmin=true;openPage('discover')");assert.match(h.el('#app').innerHTML,/data-action="shared-create"/);
+ h.run("openDetail(SEEDS[0].id)");assert.match(h.el('#overlay').innerHTML,/data-action="shared-edit"/);assert.match(h.el('#overlay').innerHTML,/data-action="shared-delete"/);
+ h.run("actions['shared-edit']({dataset:{id:SEEDS[0].id}})");assert.equal(h.run('sharedEditor'),true);assert.match(h.el('#overlay').innerHTML,/发布共享配方/);
+ h.run("closeOverlay()");assert.equal(h.run('state.draft'),null);
+});
+test('随机精选稳定取 12 份，价格库与首页币种使用生成素材',()=>{
+ const h=harness();assert.equal(h.run('featuredIds.length'),12);assert.equal(h.run('new Set(featuredIds).size'),12);assert.doesNotMatch(h.el('#app').innerHTML,/待补价格/);assert.match(h.el('#app').innerHTML,/原材料价格库/);
+ h.run("openPage('prices')");assert.match(h.el('#app').innerHTML,/atlas-icon/);assert.match(h.el('#app').innerHTML,/data-category-icon="egg"/);
+});
+
+test('在线登录可选自动登录和查看密码',()=>{
+ const h=harness();h.ctx.location.protocol='https:';h.run("makeOverlay('auth',{mode:'signin'})");
+ assert.match(h.el('#overlay').innerHTML,/id="rememberSession"/);assert.match(h.el('#overlay').innerHTML,/aria-label="显示密码"/);
+ const e=h.el('#authPassword');e.type='password';h.run("actions['toggle-password']({setAttribute(){},innerHTML:''})");assert.equal(e.type,'text');h.run("actions['toggle-password']({setAttribute(){},innerHTML:''})");assert.equal(e.type,'password');
 });

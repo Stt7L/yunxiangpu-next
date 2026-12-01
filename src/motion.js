@@ -52,21 +52,22 @@ export function animateNumbers(root,previous,formats,initial=false){
     animateValue(el,to,format,previous?.get(el.dataset.numKey)??(initial?0:to));
   }
 }
+let marqueeCleanup=null;
 export function startMarquee(root){
-  const rail=root?.querySelector?.('.featured-marquee'),group=rail?.querySelector?.('.marquee-group');
-  if(!rail||!group||!rail.addEventListener||!motionAllowed()||typeof IntersectionObserver==='undefined')return;
-  let visible=false,paused=false,hold=0,last=0,frame=0,remainder=0;
-  const stop=()=>{if(frame)cancelAnimationFrame(frame);frame=0;last=0};
-  const tick=t=>{frame=0;if(!rail.isConnected){observer.disconnect();return}if(!visible||document.hidden){last=0;return}
-    if(!paused&&t>hold&&last){const span=group.offsetWidth+12;if(span>0&&rail.scrollWidth>rail.clientWidth){remainder+=Math.min(t-last,40)*.024;const dx=Math.floor(remainder);if(dx){rail.scrollLeft+=dx;remainder-=dx}if(rail.scrollLeft>=span)rail.scrollLeft-=span}}
-    last=t;frame=requestAnimationFrame(tick)};
-  const run=()=>{if(!frame&&visible&&!document.hidden)frame=requestAnimationFrame(tick)};
-  const observer=new IntersectionObserver(entries=>{visible=entries[0]?.isIntersecting;if(visible)run();else stop()});
-  observer.observe(rail);
-  rail.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')paused=true});
-  rail.addEventListener('pointerleave',()=>{paused=false;hold=performance.now()+1400});
-  rail.addEventListener('pointerdown',()=>{paused=true});rail.addEventListener('pointerup',()=>{paused=false;hold=performance.now()+3500});rail.addEventListener('pointercancel',()=>{paused=false;hold=performance.now()+3500});
-  rail.addEventListener('focusin',()=>paused=true);rail.addEventListener('focusout',()=>{paused=false;hold=performance.now()+1600});
-  rail.addEventListener('wheel',()=>{hold=performance.now()+3000},{passive:true});
-  const vis=()=>{if(!rail.isConnected){document.removeEventListener('visibilitychange',vis);observer.disconnect();stop();return}if(document.hidden)stop();else run()};document.addEventListener('visibilitychange',vis);
+ marqueeCleanup?.();marqueeCleanup=null;
+ const rail=root?.querySelector?.('.featured-marquee'),group=rail?.querySelector?.('.marquee-group'),track=rail?.querySelector?.('.marquee-track');
+ if(!rail||!group||!track?.animate||!motionAllowed()||typeof IntersectionObserver==='undefined')return;
+ let animation=null,span=0,duration=0,visible=false,hold=false,hover=false,focus=false,timer=0;
+ const listeners=[];const on=(target,event,cb,opts)=>{target.addEventListener(event,cb,opts);listeners.push([target,event,cb,opts])};
+ const sync=()=>{if(!animation)return;if(visible&&!document.hidden&&!hold&&!hover&&!focus)animation.play();else animation.pause()};
+ const resume=()=>{clearTimeout(timer);timer=setTimeout(()=>{hold=false;foldScroll();sync()},1900)};
+ const foldScroll=()=>{if(!animation||!span||!rail.scrollLeft)return;animation.currentTime=((Number(animation.currentTime)||0)+rail.scrollLeft*duration/span)%duration;rail.scrollLeft=0};
+ const measure=()=>{const n=group.getBoundingClientRect().width+12;if(!n||rail.scrollWidth<=rail.clientWidth)return;const prev=span&&animation?((Number(animation.currentTime)||0)%duration)/duration:0;animation?.cancel();span=n;duration=n/.040;animation=track.animate([{transform:'translate3d(0,0,0)'},{transform:'translate3d(-'+span+'px,0,0)'}],{duration,easing:'linear',iterations:Infinity});animation.currentTime=prev*duration;sync()};
+ const observer=new IntersectionObserver(entries=>{visible=!!entries[0]?.isIntersecting;sync()});observer.observe(rail);
+ const resize=typeof ResizeObserver==='function'?new ResizeObserver(measure):null;resize?.observe(group);measure();
+ on(rail,'pointerenter',e=>{if(e.pointerType==='mouse'){hover=true;sync()}});on(rail,'pointerleave',()=>{hover=false;sync()});
+ on(rail,'pointerdown',()=>{hold=true;sync()});on(rail,'pointerup',resume);on(rail,'pointercancel',resume);on(rail,'touchend',resume,{passive:true});
+ on(rail,'focusin',()=>{focus=true;sync()});on(rail,'focusout',()=>{focus=false;resume()});
+ on(rail,'wheel',()=>{hold=true;sync();resume()},{passive:true});on(document,'visibilitychange',sync);
+ marqueeCleanup=()=>{clearTimeout(timer);animation?.cancel();observer.disconnect();resize?.disconnect();for(const [t,e,c,o] of listeners)t.removeEventListener(e,c,o)};
 }
