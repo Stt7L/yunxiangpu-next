@@ -1,8 +1,8 @@
-import { ASSETS } from './assets.js?v=12';
+import { ASSETS } from './assets.js?v=13';
 import { ICON_PATHS } from './icons.js';
 import { motionAllowed, playMotion, cancelMotion, spring, revealIn, stopReveal, prepareImages, numberSnapshot, animateNumbers, animateValue, startMarquee } from './motion.js';
 import { CloudWorkspace, createCloudClient, supabaseTransport, chooseSessionPersistence, sessionPersistence, sharedTransport, mergeSharedCatalog, randomFeatured } from './cloud.js';
-import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=12';
+import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=13';
 import { NEXT_SITE_URL } from './cloud-config.js';
 import { SEEDS, CATEGORIES, UNITS, defaultState, validAvatar, clone, id, norm, num, qty, unitName, money, displayQty, freshRecipe, freshIngredient, normalizeRecipe, lookupPrice, itemUnitPrice, recipeCosts, parseRecipeText, normalizePrice, readState, writeState, backupState, parseBackup, mergeBackup, addToShopping } from './core.js';
 
