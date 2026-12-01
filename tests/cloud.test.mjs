@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {CloudWorkspace,supabaseTransport} from '../src/cloud.js';
+import {defaultState,validAvatar,sanitizeState} from '../src/core.js';
+const uidA={id:'user-a'},uidB={id:'user-b'};
+const makeStorage=()=>{const values=new Map();return{getItem:k=>values.get(k)||null,setItem:(k,v)=>values.set(k,v),values}};
+const makeTransport=()=>{const rows=new Map();return{rows,async read(uid){return rows.get(uid)||null},async write(uid,revision,snapshot){const prev=rows.get(uid);if((prev?.revision||0)!==revision)return null;const row={snapshot:structuredClone(snapshot),revision:revision+1,updated_at:'2026-12-01T00:00:00.000Z'};rows.set(uid,row);return row}}};
+const profile=(name)=>({...defaultState(),profile:{name,avatar:'initial'}});
+const setup=(transport=makeTransport(),storage=makeStorage())=>{let state,phase;const w=new CloudWorkspace({storage,transport,onState:s=>state=s,onStatus:s=>phase=s,delay:60000});return{w,storage,transport,get state(){return state},get phase(){return phase}}};
+test('账户缓存隔离，访客数据不会自动上传，云端跨设备读取',async()=>{
+ const a=setup();await a.w.attach(uidA);assert.equal(a.phase,'synced');assert.equal(a.state.profile.name,'');assert.equal(a.transport.rows.size,0);
+ assert.ok(a.w.edit(profile('账号甲')));assert.equal(a.phase,'pending');assert.equal(await a.w.flush(),true);
+ assert.equal(a.transport.rows.get(uidA.id).snapshot.profile.name,'账号甲');
+ a.w.detach();await a.w.attach(uidB);assert.equal(a.state.profile.name,'');assert.equal(a.phase,'synced');
+ assert.ok(a.w.edit(profile('账号乙')));await a.w.flush();assert.equal(a.transport.rows.get(uidB.id).snapshot.profile.name,'账号乙');
+ const second=setup(a.transport,makeStorage());await second.w.attach(uidA);assert.equal(second.state.profile.name,'账号甲');assert.equal(second.phase,'synced');a.w.detach();second.w.detach();
+});
+test('并发版本冲突不会覆盖另一台设备；显式选择云端后清理冲突',async()=>{
+ const first=setup();await first.w.attach(uidA);first.w.edit(profile('初始'));await first.w.flush();
+ const second=setup(first.transport);await second.w.attach(uidA);
+ first.w.edit(profile('设备一'));await first.w.flush();
+ second.w.edit(profile('设备二'));assert.equal(await second.w.flush(),false);assert.equal(second.phase,'conflict');
+ assert.equal(first.transport.rows.get(uidA.id).snapshot.profile.name,'设备一');
+ await second.w.resolve('remote');assert.equal(second.phase,'synced');assert.equal(second.state.profile.name,'设备一');assert.equal(second.w.record.dirty,false);
+ first.w.detach();second.w.detach();
+});
+test('无云表时不伪装已同步，缓存恢复后保留未同步本机资料',async()=>{
+ const storage=makeStorage(),transport={async read(){throw {code:'PGRST205'}},async write(){throw Error('should not run')}};
+ const a=setup(transport,storage);await a.w.attach(uidA);assert.equal(a.phase,'setup');a.w.edit(profile('待同步'));assert.equal(await a.w.flush(),false);a.w.detach();
+ const b=setup(makeTransport(),storage);await b.w.attach(uidA);assert.equal(b.phase,'pending');assert.equal(b.state.profile.name,'待同步');await b.w.flush();assert.equal(b.phase,'synced');b.w.detach();
+});
+test('延迟旧账号读取不能泄漏到新账号',async()=>{
+ let resolveA;const transport={read(uid){return uid===uidA.id?new Promise(r=>resolveA=r):Promise.resolve({snapshot:profile('账号乙'),revision:1})}};
+ const a=setup(transport);const previous=a.w.attach(uidA);a.w.detach();await a.w.attach(uidB);resolveA({snapshot:profile('账号甲'),revision:1});await previous;
+ assert.equal(a.state.profile.name,'账号乙');assert.equal(a.w.record.owner,uidB.id);a.w.detach();
+});
+test('头像输入清理及备份合法格式',()=>{assert.equal(validAvatar('javascript:alert(1)'),'yunzai');assert.equal(validAvatar('https://evil.invalid/track.png'),'yunzai');assert.equal(sanitizeState({profile:{name:'小云',avatar:'explore'}}).profile.avatar,'explore')});
+test('迁移脚本明确启用行级隔离，仅授权当前账号进行读写',()=>{
+ const sql=fs.readFileSync(new URL('../supabase/migrations/202612010001_yunxiangpu_next_workspaces.sql',import.meta.url),'utf8');
+ assert.match(sql,/enable row level security/i);assert.match(sql,/force row level security/i);
+ assert.match(sql,/revoke all .* from public, anon, authenticated/i);assert.equal((sql.match(/\(select auth\.uid\(\)\) = user_id/g)||[]).length,4);
+ assert.match(sql,/new\.revision <> old\.revision \+ 1/);assert.doesNotMatch(sql,/grant .* to anon/i);
+});

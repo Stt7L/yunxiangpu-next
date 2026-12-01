@@ -67,3 +67,13 @@ test('云仔启动页和场景插画包含在离线预览，成本占比拥有�
  const first=h.run('recipeCosts(findRecipe(overlay.id),state.prices,1).rows.sort((a,b)=>b.cost-a.cost)[0].cost/'+total+'*100');
  assert.ok(h.el('#overlay').innerHTML.includes('width:'+first+'%'));
 });
+
+test('价格库内置 14 类使用不同图标；荣誉收藏可重温徽章',()=>{
+ const h=harness();h.run("openPage('prices')");assert.equal(new Set([...h.el('#app').innerHTML.matchAll(/data-category-icon="([^"]+)"/g)].map(x=>x[1])).size,14);
+ h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/登录 \/ 注册/);assert.match(h.el('#app').innerHTML,/热爱收藏家/);assert.doesNotMatch(h.el('#app').innerHTML,/>NEXT</);
+ h.run("openDetail(SEEDS.find(r=>r.steps.length).id);actions.cook({dataset:{id:overlay.id}});for(let i=0;i<30&&overlay.type==='cook';i++)actions['cook-next']()");
+ assert.match(h.el('#overlay').innerHTML,/award-orbit-path/);assert.match(h.el('#overlay').innerHTML,/award-medal/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-gold/);
+ h.run("closeOverlay(false);openPage('me');actions['milestone-all']()");assert.match(h.el('#overlay').innerHTML,/荣誉收藏/);assert.match(h.el('#overlay').innerHTML,/milestone-entry/);
+ h.run("actions['milestone-view']({dataset:{id:state.milestones[0].id}})");assert.match(h.el('#overlay').innerHTML,/返回荣誉收藏/);
+ h.run("closeOverlay(false);actions['auth-open']()");assert.match(h.el('#overlay').innerHTML,/独立 HTML 支持访客模式/);
+});

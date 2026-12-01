@@ -37,7 +37,7 @@ npm run dev
 
 - 原始 Demo（GitHub Pages）和旧 Supabase 后端未修改、未部署、未写入。
 - 新版储存键 `yunxiangpu.next.v1` 独立于旧版。初始个人配方为空，只有精选库预置原共享数据。
-- 本版不连接 Supabase，不含密钥、账号登录、在线投稿或跨设备实时同步。旧版 JSON 备份可导入；默认不更新同名价格，需用户主动勾选。备份合并覆盖新工作区范围，不影响旧 Demo。旧版各种历史备份格式仍需以真实备份测试。
+- Next 版支持旧 Demo 同项目的 Supabase 账号认证与独立云端工作区（需部署迁移）；不包含服务端密钥或在线投稿。旧版 JSON 备份可导入；默认不更新同名价格，需用户主动勾选。备份合并覆盖新工作区范围，不影响旧 Demo。旧版各种历史备份格式仍需以真实备份测试。
 - 参考价不是实时报价。未匹配原料或不兼容单位会明确显示待补价；不默认假定质量与体积密度相同。销售毛利为参考，不含未录入的人工等成本。
 - 文本智能导入为本地规则解析，非生成式 AI/OCR；请核对数量及单位后保存。
 - 部分旧配方仅有工艺步骤而无材料；保留原始内容，不虚构数量。可手动补全。
@@ -50,3 +50,12 @@ npm run dev
 源码审查涉及排版、留白、对比、长文本、窄屏样式、动态反馈、焦点限制、减少动效/透明度、安全区、较大触控区域、独立原创视觉。尚未通过真实浏览器截图或 iPhone Safari 实机验收：远程 D 盘路径未获项目权限，执行环境缺 Chromium 可执行文件、浏览器扩展无当前会话连接、云浏览器禁止访问本地文件 URL。实际浏览器尺寸、PWA 安装及触控需继续检查，不能将模拟 DOM 测试等同于视觉验收。
 
 设计依据：[Apple Human Interface Guidelines — Layout](https://developer.apple.com/design/human-interface-guidelines/layout)、[Liquid Glass](https://developer.apple.com/documentation/TechnologyOverviews/liquid-glass)。
+
+## 云享谱 Next 账号与同步（v5）
+
+- 认证：沿用 YUNXIANGPU 的 Supabase Auth（邮箱/密码），浏览器只使用既有公开 anon 凭据。SDK 固定为官方 `@supabase/supabase-js@2.120.0` MIT 浏览器包，存放在 `src/vendor/`，来源 npm 官方包并校验 dist.integrity。
+- 访客可离线使用；登录后切换到按 UUID 隔离的本机缓存及云工作区。访客配方不会自动上传。通过个人中心「迁移本机访客数据」主动合并。
+- 云端工作区迁移：`supabase/migrations/202612010001_yunxiangpu_next_workspaces.sql`。由有管理权限的用户在 **同一个 YUNXIANGPU Supabase 项目** 的 SQL Editor 或对应迁移工具中执行。该事务只创建 Next 专用表、行级权限和版本检查触发器，不修改旧 Demo 表或身份认证设置。若表不存在，前端如实显示「云端表待启用」，保留本机修改。
+- Auth URL Configuration 中须 **追加** `https://stt7l.github.io/yunxiangpu-next/` 为允许的 Redirect URL；保留既有 Site URL 与其他 Redirect URLs。邮箱验证不应关闭；正式面向用户开放注册前检查 SMTP/邮件投递配置。
+- 工作区快照采用乐观版本控制，跨设备更新冲突时由用户选择保留版本并支持导出备份，不静默覆盖新版本。
+- 测试：`node scripts/build.mjs && node --test tests/core.test.mjs tests/ui.test.mjs tests/cloud.test.mjs`。

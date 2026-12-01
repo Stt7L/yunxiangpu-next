@@ -133,15 +133,19 @@ export function normalizePrice(p){
 function normalizeMilestones(value){
  return (Array.isArray(value)?value:[]).filter(x=>x&&typeof x.name==='string'&&typeof x.recipeId==='string'&&Number.isFinite(Date.parse(x.at))&&(x.mode==='ingredients'?num(x.ingredientCount)>0:num(x.stepCount)>0)).map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),name:x.name.slice(0,180),factor:Math.min(20,Math.max(.5,num(x.factor,1))),mode:x.mode==='ingredients'?'ingredients':'steps',stepCount:x.mode==='ingredients'?0:Math.max(1,Math.floor(num(x.stepCount))),ingredientCount:x.mode==='ingredients'?Math.max(1,Math.floor(num(x.ingredientCount))):0,at:x.at})).slice(0,200)
 }
+export const validAvatar=value=>typeof value==='string'&&(
+ ['yunzai','hero','explore','launch','initial'].includes(value)||
+ /^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)&&value.length<140000
+)?value:'yunzai';
 export function defaultState(){
-  return {version:1,recipes:[],prices:clone([...PRICE_SEEDS,...REFERENCE_PRICE_ADDITIONS]),priceCatalogRevision:2,favorites:[],recent:[],shopping:[],plans:[],milestones:[],categories:[],priceHistory:[],profile:{name:''},draft:null};
+  return {version:1,recipes:[],prices:clone([...PRICE_SEEDS,...REFERENCE_PRICE_ADDITIONS]),priceCatalogRevision:2,favorites:[],recent:[],shopping:[],plans:[],milestones:[],categories:[],priceHistory:[],profile:{name:'',avatar:'yunzai'},draft:null};
 }
 export function sanitizeState(raw){
   const base=defaultState();if(!raw||typeof raw!=='object')return base;
   const recipes=Array.isArray(raw.recipes)?raw.recipes.map(x=>normalizeRecipe(x)).filter(Boolean):[];
   const ps=Array.isArray(raw.prices)?raw.prices.map(normalizePrice).filter(Boolean):[];
   if(ps.length&&num(raw.priceCatalogRevision,1)<2)for(const p of REFERENCE_PRICE_ADDITIONS)if(!ps.some(x=>norm(x.name)===norm(p.name)))ps.push(clone(p));
-  return {...base,recipes,milestones:normalizeMilestones(raw.milestones),prices:ps.length?ps:base.prices,favorites:Array.isArray(raw.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],recent:Array.isArray(raw.recent)?raw.recent.filter(x=>typeof x==='string').slice(0,20):[],shopping:Array.isArray(raw.shopping)?raw.shopping.filter(x=>x&&x.name).map(x=>({id:safeId(x.id),name:String(x.name),unit:unitName(x.unit),amount:Math.max(0,num(x.amount)),done:!!x.done})):[],plans:Array.isArray(raw.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],categories:Array.isArray(raw.categories)?raw.categories.filter(x=>typeof x==='string'):[],priceHistory:Array.isArray(raw.priceHistory)?raw.priceHistory.slice(0,200):[],profile:{name:String(raw.profile?.name||'').slice(0,30)},draft:raw.draft&&typeof raw.draft==='object'?raw.draft:null};
+  return {...base,recipes,milestones:normalizeMilestones(raw.milestones),prices:ps.length?ps:base.prices,favorites:Array.isArray(raw.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],recent:Array.isArray(raw.recent)?raw.recent.filter(x=>typeof x==='string').slice(0,20):[],shopping:Array.isArray(raw.shopping)?raw.shopping.filter(x=>x&&x.name).map(x=>({id:safeId(x.id),name:String(x.name),unit:unitName(x.unit),amount:Math.max(0,num(x.amount)),done:!!x.done})):[],plans:Array.isArray(raw.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],categories:Array.isArray(raw.categories)?raw.categories.filter(x=>typeof x==='string'):[],priceHistory:Array.isArray(raw.priceHistory)?raw.priceHistory.slice(0,200):[],profile:{name:String(raw.profile?.name||'').slice(0,30),avatar:validAvatar(raw.profile?.avatar)},draft:raw.draft&&typeof raw.draft==='object'?raw.draft:null};
 }
 export function readState(storage){try{storage??=globalThis.localStorage;const v=storage.getItem(STORAGE_KEY);return v?sanitizeState(JSON.parse(v)):defaultState()}catch{return defaultState()}}
 export function writeState(state,storage){try{storage??=globalThis.localStorage;storage.setItem(STORAGE_KEY,JSON.stringify(state));return true}catch{return false}}
@@ -150,7 +154,7 @@ export function parseBackup(input){
   const raw=typeof input==='string'?JSON.parse(input):input;
   const list=Array.isArray(raw)?raw:Array.isArray(raw?.recipes)?raw.recipes:raw?.recipe?[raw.recipe]:raw?.name?[raw]:null;
   if(!list&&!Array.isArray(raw?.prices))throw Error('无法识别备份格式。请导入云享谱 JSON 文件。');
-  return {milestones:normalizeMilestones(raw?.milestones),recipes:(list||[]).map(r=>normalizeRecipe(r)).filter(Boolean),prices:(Array.isArray(raw?.prices)?raw.prices:[]).map(normalizePrice).filter(Boolean),categories:(Array.isArray(raw?.categories)?raw.categories:[]).filter(x=>typeof x==='string'),favorites:Array.isArray(raw?.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],shopping:Array.isArray(raw?.shopping)?raw.shopping.filter(x=>x&&typeof x.name==='string'&&qty(x.amount)!==null).map(x=>({id:safeId(x.id),name:x.name,amount:qty(x.amount),unit:unitName(x.unit),done:!!x.done})):[],plans:Array.isArray(raw?.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:x.recipeId,factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],priceHistory:Array.isArray(raw?.priceHistory)?raw.priceHistory.filter(x=>x&&typeof x.name==='string'&&typeof x.at==='string'&&qty(x.after)!==null).map(x=>({name:x.name,at:x.at,before:qty(x.before),after:qty(x.after),unit:unitName(x.unit)})):[],profile:{name:String(raw?.profile?.name||'').slice(0,30)}};
+  return {milestones:normalizeMilestones(raw?.milestones),recipes:(list||[]).map(r=>normalizeRecipe(r)).filter(Boolean),prices:(Array.isArray(raw?.prices)?raw.prices:[]).map(normalizePrice).filter(Boolean),categories:(Array.isArray(raw?.categories)?raw.categories:[]).filter(x=>typeof x==='string'),favorites:Array.isArray(raw?.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],shopping:Array.isArray(raw?.shopping)?raw.shopping.filter(x=>x&&typeof x.name==='string'&&qty(x.amount)!==null).map(x=>({id:safeId(x.id),name:x.name,amount:qty(x.amount),unit:unitName(x.unit),done:!!x.done})):[],plans:Array.isArray(raw?.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:x.recipeId,factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],priceHistory:Array.isArray(raw?.priceHistory)?raw.priceHistory.filter(x=>x&&typeof x.name==='string'&&typeof x.at==='string'&&qty(x.after)!==null).map(x=>({name:x.name,at:x.at,before:qty(x.before),after:qty(x.after),unit:unitName(x.unit)})):[],profile:{name:String(raw?.profile?.name||'').slice(0,30),avatar:validAvatar(raw?.profile?.avatar)}};
 }
 export function mergeBackup(state,backup,includePrices=true){
   const next=clone(state),imported=[],mapping=new Map();
@@ -165,6 +169,7 @@ export function mergeBackup(state,backup,includePrices=true){
   for(const item of backup.shopping||[]){if(!next.shopping.some(x=>x.id===item.id||norm(x.name)===norm(item.name)&&x.unit===item.unit&&x.amount===item.amount&&x.done===item.done))next.shopping.push(item)}
   if(includePrices){for(const h of backup.priceHistory||[])if(!next.priceHistory.some(x=>x.name===h.name&&x.at===h.at))next.priceHistory.push(h);next.priceHistory.sort((a,b)=>String(b.at).localeCompare(String(a.at)));next.priceHistory=next.priceHistory.slice(0,200)}
   if(!next.profile.name&&backup.profile?.name)next.profile.name=backup.profile.name;
+  if(next.profile.avatar==='yunzai'&&backup.profile?.avatar)next.profile.avatar=validAvatar(backup.profile.avatar);
   return {state:next,imported:imported.length};
 }
 export function addToShopping(state,recipe,factor=1){
