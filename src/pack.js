@@ -32,3 +32,52 @@ export function bindPackInteractions(root,returnCard){
  dots.forEach((dot,i)=>dot.addEventListener('click',()=>go(i)));root.querySelector('.pack-prev')?.addEventListener('click',()=>go(index-1));root.querySelector('.pack-next')?.addEventListener('click',()=>go(index+1));
  rail.addEventListener('scroll',()=>{if(!scrollFrame)scrollFrame=requestAnimationFrame(sync)},{passive:true});const restore=cards.findIndex(c=>c.dataset.packId===returnCard);if(restore>=0)go(restore,true);sync();
 }
+
+// Gesture math is independent of the DOM and works with either touch or mouse.
+export function tearProgress(startX,currentX,width){
+ return width>0?Math.max(0,Math.min(1,(currentX-startX)/(width*.82))):0;
+}
+export function bindPackTear(root,onComplete){
+ const track=root.querySelector('.pack-tear-track'),unit=root.querySelector('.pack-tear-unit'),hint=root.querySelector('.pack-tear-hint');
+ if(!track?.addEventListener||!unit)return;
+ let pointer=null,startX=0,width=track.getBoundingClientRect().width,progress=0,done=false,raf=0;
+ const paint=()=>{raf=0;if(!unit.isConnected)return;unit.style.setProperty('--tear-progress',String(progress));unit.style.setProperty('--tear-pct',Math.round(progress*100)+'%');unit.style.setProperty('--tear-handle-x',Math.round(Math.max(0,width-46)*progress)+'px');track.setAttribute('aria-valuenow',String(Math.round(progress*100)));track.setAttribute('aria-valuetext',Math.round(progress*100)+'% 已撕开')};
+ const update=(p)=>{progress=p;if(!raf)raf=requestAnimationFrame(paint)};
+ const message=t=>{if(hint)hint.textContent=t};
+ const reset=()=>{progress=0;if(raf){cancelAnimationFrame(raf);raf=0}unit.classList.remove('is-tearing');paint();message('按住金色封口，向右划到底')};
+ const complete=()=>{if(done)return;done=true;progress=1;if(raf){cancelAnimationFrame(raf);raf=0}paint();unit.classList.remove('is-tearing');unit.classList.add('is-torn');track.setAttribute('aria-disabled','true');message('封口已打开 · 灵感即将揭晓');const launch=()=>{if(unit.isConnected)onComplete()};if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)launch();else setTimeout(launch,190)};
+ track.addEventListener('pointerdown',e=>{if(done||pointer!==null||e.button!==0||track.getAttribute('aria-disabled')==='true')return;e.preventDefault();pointer=e.pointerId;startX=e.clientX;width=track.getBoundingClientRect().width;track.focus({preventScroll:true});unit.classList.add('is-tearing');message('继续向右划开封口');try{track.setPointerCapture(pointer)}catch{};update(0)});
+ track.addEventListener('pointermove',e=>{if(done||e.pointerId!==pointer)return;update(tearProgress(startX,e.clientX,width))});
+ track.addEventListener('pointerup',e=>{if(e.pointerId!==pointer||done)return;progress=tearProgress(startX,e.clientX,width);const p=pointer;pointer=null;try{if(track.hasPointerCapture(p))track.releasePointerCapture(p)}catch{};if(progress>=.9)complete();else reset()});
+ const cancel=e=>{if(e.pointerId!==pointer)return;pointer=null;if(!done)reset()};
+ track.addEventListener('pointercancel',cancel);track.addEventListener('lostpointercapture',cancel);
+ track.addEventListener('keydown',e=>{if(done||pointer!==null||track.getAttribute('aria-disabled')==='true')return;if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;e.preventDefault();width=track.getBoundingClientRect().width;const next=e.key==='End'?1:e.key==='Home'?0:Math.max(0,Math.min(1,progress+(e.key==='ArrowRight'?.2:-.2)));update(next);if(next>=.99)complete();else if(next>0)message('继续向右划开封口');else reset()});
+}
+
+// A single sequencer owns the five reveal moments, never showing a future card early.
+export function playPackReveal(root,onFinish){
+ const stage=root.querySelector('.pack-drawn.pack-reveal'),rail=root.querySelector('.pack-rail');
+ if(!stage?.addEventListener||!rail?.addEventListener){onFinish?.();return}
+ const cards=[...rail.querySelectorAll('.pack-card')],pips=[...stage.querySelectorAll('.pack-reveal-pip')],count=stage.querySelector('.pack-reveal-count'),heading=stage.querySelector('.pack-stage-intro h3'),desc=stage.querySelector('.pack-stage-intro p'),draw=root.querySelector('.pack-draw-btn');
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ rail.classList.add('is-dealing');
+ function show(i){const card=cards[i];if(!card||!stage.isConnected)return;
+  // On desktop a card travels from the pack to its slot. On narrow screens, move the rail to the next card.
+  const r=rail.getBoundingClientRect(),c=card.getBoundingClientRect(),mobile=rail.scrollWidth>rail.clientWidth+2;
+  if(mobile)rail.scrollTo({left:rail.scrollLeft+c.left-r.left-(r.width-card.offsetWidth)/2,behavior:reduced?'auto':'smooth'});
+  else card.style.setProperty('--deal-x',Math.round(r.left+r.width/2-c.left-c.width/2)+'px');
+  card.classList.add('is-revealed');card.removeAttribute('aria-hidden');
+  if(count)count.textContent=String(i+1).padStart(2,'0')+' / '+String(cards.length).padStart(2,'0');
+  pips[i]?.classList.add('is-revealed');
+ }
+ function finish(){if(!stage.isConnected)return;stage.classList.remove('pack-reveal');rail.classList.remove('is-dealing');for(const card of cards){card.disabled=false;card.removeAttribute('aria-hidden')}
+  stage.querySelector('.pack-burst')?.remove();stage.querySelector('.pack-opening-art')?.remove();const footerTitle=root.querySelector('.pack-footer-copy strong');if(footerTitle)footerTitle.textContent='灵感收藏时刻';
+  if(heading)heading.textContent='今日灵感，已为你揭晓。';if(desc)desc.textContent='每一张都是新的可能。轻触卡片，探索食谱。';
+  if(draw){draw.disabled=false;const label=draw.querySelector('span');if(label)label.textContent='再开一包'}
+  onFinish?.();
+ }
+ if(reduced){cards.forEach((_,i)=>show(i));if(rail.scrollWidth>rail.clientWidth+2)rail.scrollTo({left:0,behavior:'auto'});finish();return}
+ let i=0;
+ function next(){if(!stage.isConnected)return;if(i<cards.length){show(i++);setTimeout(next,630)}else finish()}
+ setTimeout(next,650);setTimeout(()=>{if(stage.isConnected){stage.querySelector('.pack-burst')?.remove();stage.querySelector('.pack-opening-art')?.remove()}},1230);
+}
