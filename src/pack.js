@@ -1,4 +1,4 @@
-import { mountPackScene, mountCardScene } from './pack-scene.js?v=13';
+import { mountPackScene, mountCardScene } from './pack-scene.js?v=14';
 // Draw from the current shared catalogue, without mutating it.
 export function drawRecipePack(recipes,count=5,previous=[],random=Math.random){
  const unique=[...new Map(recipes.filter(r=>r&&typeof r.id==='string'&&r.id&&r.name).map(r=>[r.id,r])).values()];
@@ -7,6 +7,22 @@ export function drawRecipePack(recipes,count=5,previous=[],random=Math.random){
  const pool=(fresh.length>=n?fresh:unique).slice();
  for(let i=pool.length-1;i>0;i--){const j=Math.min(i,Math.max(0,Math.floor(random()*(i+1))));[pool[i],pool[j]]=[pool[j],pool[i]]}
  return pool.slice(0,n);
+}
+
+// Treat the entire card as one control, never a native draggable image or selectable text.
+export function guardPackCard(card){
+ let start=null,blocked=false;
+ const prevent=e=>e.preventDefault();
+ card.addEventListener('dragstart',prevent);
+ card.addEventListener('contextmenu',prevent);
+ card.addEventListener('selectstart',prevent);
+ const movement=e=>{if(start&&e.pointerId===start.id&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>9)blocked=true};
+ card.addEventListener('pointerdown',e=>{if(e.button!==0||e.isPrimary===false)return;blocked=false;start={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp}},{passive:true});
+ card.addEventListener('pointermove',movement,{passive:true});
+ card.addEventListener('pointerup',e=>{if(!start||e.pointerId!==start.id)return;movement(e);if(e.timeStamp-start.time>=500)blocked=true;start=null},{passive:true});
+ card.addEventListener('pointercancel',e=>{if(start&&e.pointerId===start.id){blocked=true;start=null}},{passive:true});
+ // A swipe or held card is a tactile interaction, not a recipe-opening tap. Keyboard clicks still work.
+ card.addEventListener('click',e=>{if(e.detail!==0&&blocked){e.preventDefault();e.stopImmediatePropagation()}blocked=false;start=null},{capture:true});
 }
 
 // Tilt only the card's inner layer, so pointer coordinates and layout stay stable.
@@ -22,6 +38,7 @@ export function bindPackInteractions(root,returnCard){
   active.classList.add('is-tilting');active.style.setProperty('--rx',(-y*9).toFixed(2)+'deg');active.style.setProperty('--ry',(x*11).toFixed(2)+'deg');active.style.setProperty('--fx',(x*40).toFixed(1)+'%');active.style.setProperty('--fy',(y*32).toFixed(1)+'%');
  }
  for(const card of cards){
+  guardPackCard(card);
   const img=card.querySelector('.pack-card-image img');if(img){const fail=()=>{img.hidden=true};if(img.complete&&!img.naturalWidth)fail();else img.addEventListener('error',fail,{once:true})}
   const move=e=>{if(reduced())return;if(active!==card){reset(active);active=card}point={x:e.clientX,y:e.clientY};if(!raf)raf=requestAnimationFrame(paint)};
   const leave=()=>{if(active===card){active=null;point=null;if(raf){cancelAnimationFrame(raf);raf=0}}reset(card)};

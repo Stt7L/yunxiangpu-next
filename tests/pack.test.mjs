@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drawRecipePack,tearProgress} from '../src/pack.js';
+import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
 import {packSealPose,packTearLift,PACK_CARD_THICKNESS} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
@@ -19,3 +19,13 @@ test('seal gesture progress is bounded and only real horizontal travel opens it'
  assert.ok(tearProgress(10,80,200)<.9);assert.ok(tearProgress(10,165,200)>=.9);assert.equal(tearProgress(10,300,200),1);
 });
 test('foil has a continuous tangent, stays anchored on the right and curls towards it',()=>{assert.equal(packTearLift(.5,0),0);assert.equal(packTearLift(.5,.5),0);assert.ok(packTearLift(.49,.5)<.003);assert.ok(packTearLift(.25,.5)>.10);assert.equal(packTearLift(.9,.5),0);const tip=packSealPose(0,1),right=packSealPose(1,1);assert.ok(tip.x>right.x&&tip.y>0&&tip.z>0);assert.ok(Math.abs(packSealPose(.499,.5).x-packSealPose(.5,.5).x)<.003);assert.ok(Math.abs(right.x-1.06)<1e-9);assert.ok(PACK_CARD_THICKNESS/2.12<.005);});
+test('card artwork never invokes native dragging or selection; tap and keyboard activation still work',()=>{
+ const card=new EventTarget();guardPackCard(card);let opened=0;card.addEventListener('click',()=>opened++);
+ const fire=(type,fields={})=>{const e=new Event(type,{cancelable:true});for(const [k,v] of Object.entries(fields))Object.defineProperty(e,k,{value:v});card.dispatchEvent(e);return e};
+ for(const type of ['dragstart','contextmenu','selectstart'])assert.equal(fire(type).defaultPrevented,true);
+ const point=(x,timeStamp)=>({pointerId:1,button:0,isPrimary:true,clientX:x,clientY:0,timeStamp});
+ fire('pointerdown',point(0,0));fire('pointermove',point(24,80));fire('pointerup',point(24,120));assert.equal(fire('click',{detail:1}).defaultPrevented,true);assert.equal(opened,0);
+ fire('pointerdown',point(0,0));fire('pointerup',point(0,700));assert.equal(fire('click',{detail:1}).defaultPrevented,true);assert.equal(opened,0);
+ fire('pointerdown',point(0,0));fire('pointerup',point(2,90));assert.equal(fire('click',{detail:1}).defaultPrevented,false);assert.equal(opened,1);
+ fire('pointerdown',point(0,0));fire('pointercancel',point(24,90));assert.equal(fire('click',{detail:0}).defaultPrevented,false);assert.equal(opened,2);
+});

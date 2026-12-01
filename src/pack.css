@@ -64,13 +64,16 @@
 .pack-tone-amber{--foil-a:#ffd78a;--foil-b:#f5a9b7;--foil-c:#c4e5b5;--card-base:#493728}
 .pack-tone-rose{--foil-a:#f8b4c6;--foil-b:#c1a8ff;--foil-c:#ffe8a1;--card-base:#483034}
 .pack-tone-ocean{--foil-a:#a3e1fd;--foil-b:#a5e2c5;--foil-c:#e5cef7;--card-base:#263e49}
+.pack-card,.pack-card *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+/* Artwork is decorative; the outer button remains the only hit target. Keep native rail scrolling. */
+.pack-card-tilt{pointer-events:none}
 .pack-card-tilt,.pack-card-flip{display:block;position:absolute;inset:0;border-radius:inherit;transform-style:preserve-3d}
 .pack-card-tilt{transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .23s cubic-bezier(.2,.7,.2,1)}
 .pack-card.is-tilting .pack-card-tilt{transition:transform .075s linear;will-change:transform;transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) scale(1.025)}
 .pack-card-front,.pack-card-back{position:absolute;inset:0;display:block;overflow:hidden;border-radius:inherit;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 12px 26px #0005;border:1px solid #faf4d5a8}
 .pack-card-front{background:var(--card-base);transform:rotateY(0deg)}
 .pack-card-image{display:block;position:absolute;inset:0 0 14%;overflow:hidden;background:linear-gradient(135deg,var(--card-base),#718779)}
-.pack-card-image img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}.pack-card-image img[hidden]{display:none}
+.pack-card-image img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}.pack-card-image img[hidden]{display:none}
 .pack-card-placeholder{display:grid;height:100%;place-items:center;color:#e2e9d3}
 .pack-card-gradient{position:absolute;inset:0;background:linear-gradient(180deg,#10181375 0%,transparent 28%,transparent 42%,#0c151266 56%,var(--card-base) 82%,#101a18 100%);pointer-events:none}
 .pack-card-top{position:absolute;top:9px;left:9px;right:9px;display:flex;justify-content:space-between;align-items:flex-start;gap:5px;z-index:2}
