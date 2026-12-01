@@ -29,8 +29,10 @@ vec3 shape(vec2 uv){
    return vec3(roundCard(vec2(x,(.5-v)*2.12/uCardAspect)),uSide*uCardThickness*.5);
  }
  if(uKind>1.5){ // The dark cavity between the two lips.
-   float open=smoothstep(0.,.22,uTear-u+uExit*.25);float z=(v-.5)*(.045+.66*open);
-   return vec3(x,(.5-.119)*3.2-.033*open+sin(u*34.)*.012*open,z);
+   float open=smoothstep(0.,.22,uTear-u+uExit*.25);
+   // Recess the lining into the lip: no rectangular dark bar outside the foil silhouette.
+   float taper=pow(max(0.,sin(3.14159*u)),.60),z=(v-.5)*(.026+.41*open*taper);
+   return vec3((u-.5)*2.015,(.5-.119)*3.2-.047-.026*open*taper+sin(u*34.)*.010*open,z);
  }
  float t=clamp((v-.119)/.881,0.,1.);
  float belly=pow(max(0.,sin(3.14159*t)),.56)*edge;
@@ -72,7 +74,7 @@ const pkFrag=`
 precision mediump float;
 uniform sampler2D uMap;uniform float uKind,uSide,uTear,uExit,uTime,uHasMap,uFlash,uOpacity;
 varying vec2 vUV;varying vec3 vNormal,vPos;varying float vFold;
-void main(){vec4 tex=texture2D(uMap,vUV);if(uKind<1.5&&tex.a<.19)discard;
+void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=texture2D(uMap,uv);if(uKind<1.5&&tex.a<.19)discard;
  vec3 n=normalize(vNormal),eye=normalize(vec3(0.,0.,8.)-vPos);
  vec3 key=normalize(vec3(-3.,4.,5.)-vPos),rim=normalize(vec3(3.,1.,-3.)-vPos);
  float diffuse=max(dot(n,key),0.),spec=pow(max(dot(n,normalize(key+eye)),0.),28.),edge=pow(1.-abs(dot(n,eye)),3.);
@@ -81,7 +83,7 @@ void main(){vec4 tex=texture2D(uMap,vUV);if(uKind<1.5&&tex.a<.19)discard;
  if(uKind>4.5)color=vec3(.70,.65,.52);
  color=color*(.69+.36*diffuse)+vec3(1.,.87,.62)*spec*.30+vec3(.32,.9,.76)*edge*.34+max(0.,dot(n,rim))*.13;
  if(uKind<.5){float opening=smoothstep(0.,.17,uTear-vUV.x);float lip=exp(-abs(vUV.y-.119)*65.)*opening; color+=vec3(.85,.69,.31)*lip*(.12+uFlash*.45);}
- if(uKind>1.5&&uKind<2.5){float a=smoothstep(0.,.2,uTear-vUV.x);color=mix(vec3(.065,.047,.029),vec3(.92,.73,.41),pow(sin(vUV.y*3.14159),4.)*a*(.32+uFlash*.5));if(a<.01)discard;}
+ if(uKind>1.5&&uKind<2.5){float a=smoothstep(0.,.2,uTear-vUV.x);color=mix(vec3(.29,.255,.185),vec3(.86,.75,.49),pow(sin(vUV.y*3.14159),3.)*a*(.46+uFlash*.34));if(a<.01||vUV.x<.016||vUV.x>.984)discard;}
  if(uKind>2.5&&uKind<4.5){float grazing=1.-abs(dot(n,eye));float sweep=vUV.x*.76+vUV.y*.42-(uTime*1.46-.23);float foil=exp(-sweep*sweep*130.)*grazing;vec3 sheen=mix(vec3(.43,.85,.74),vec3(.86,.75,.95),vUV.x);color=tex.rgb*(.91+.10*diffuse)+sheen*foil*.14+vec3(.94,.88,.74)*spec*.045;}
  gl_FragColor=vec4(color,uOpacity);
 }`;
@@ -100,13 +102,18 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
  try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;
  const locations=new Map(),uni=(p,n)=>{let x=locations.get(p);if(!x){x=new Map();locations.set(p,x)}if(!x.has(n))x.set(n,gl.getUniformLocation(p,n));return x.get(n)},attr=(p,n)=>gl.getAttribLocation(p,n),u1=(p,n,v)=>gl.uniform1f(uni(p,n),v),u2=(p,n,v)=>gl.uniform2f(uni(p,n),...v),u3=(p,n,v)=>gl.uniform3f(uni(p,n),...v);
  function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
- function begin(s,off){scale=s;offset=off;gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
+ function view(s,off){scale=s;offset=off}
+ function begin(s,off){view(s,off);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
  function draw(kind,side,tex,o,geometry=grid){if(o.opacity===0)return;gl.useProgram(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,geometry.vb);const a=attr(mesh,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geometry.ib);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.t);gl.uniform1i(uni(mesh,'uMap'),0);u2(mesh,'uViewport',[w,h]);u2(mesh,'uOffset',offset);u2(mesh,'uRotate',o.rot||[0,0]);u3(mesh,'uMove',o.move||[0,0,0]);for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uTear:o.tear||0,uExit:o.exit||0,uSide:side,uKind:kind,uTime:o.time||0,uCardAspect:5/7,uCardThickness:PACK_CARD_THICKNESS,uHasMap:1,uFlash:o.flash||0,uOpacity:o.opacity??1}))u1(mesh,k,v);gl.drawElements(gl.TRIANGLES,geometry.n,gl.UNSIGNED_SHORT,0)}
- function pouch(o){draw(0,-1,packet,o);draw(0,1,packet,o);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o);draw(1,1,packet,o)}}
+ function pouch(o){
+  const fading=o.opacity<1;if(fading){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+  draw(0,-1,packet,o);draw(0,1,packet,o);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o);draw(1,1,packet,o)}
+  if(fading)gl.disable(gl.BLEND);
+ }
  function card(i,o){draw(4,-1,back,o);draw(3,1,cardTextures[i]||blank,o);draw(5,1,blank,o,edge)}
  function lights(data){if(!data.length)return;gl.useProgram(points);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const a=attr(points,'aPos'),b=attr(points,'aData');gl.enableVertexAttribArray(a);gl.enableVertexAttribArray(b);gl.vertexAttribPointer(a,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(b,4,gl.FLOAT,false,28,12);u2(points,'uViewport',[w,h]);u2(points,'uOffset',offset);u1(points,'uScale',scale);gl.drawArrays(gl.POINTS,0,data.length/7);gl.disableVertexAttribArray(b);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
  function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);}
- canvas.dataset.renderer='webgl';return {resize,begin,pouch,card,lights,dispose,cardTextures,gl,packet};
+ canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,dispose,cardTextures,gl,packet};
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
 // Champagne highlights and a cool jade reflected haze; no opaque white cone or screen-wide flare.
@@ -138,12 +145,79 @@ function pkCardFX(t,x,y){
  for(let i=0;i<15;i++){const angle=i*2.39996,r=.55+(i%6)*.18;add(x+Math.cos(angle)*r*(.5+t),y+Math.sin(angle)*r*(.6+t),-.9-(i%3)*.15,.018+(i%3)*.01,a*(.12+(i%3)*.06),1,i%4===0?.8:.1);}
  return out;
 }
-export function mountPackScene(root,unit){const canvas=root.querySelector('.pack-sealed-webgl');const img=unit.querySelector('.pack-packet-body');if(!canvas?.getContext||!img)return null;const engine=pkCreate(canvas,img.src);if(!engine)return null;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;let prog=0,rendered=0,start=performance.now(),opened=0,openFrom=0,raf=0,callback=null,stopped=false,first=true;const finish=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose()};canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();unit.classList.remove('has-webgl');canvas.hidden=true;finish();if(callback)callback()},{once:true});
- function frame(now){if(!canvas.isConnected){finish();return}const {r,d}=engine.resize(),box=unit.getBoundingClientRect(),t=(now-start)/1000,e=opened?pkClamp((now-opened)/820):0;
- rendered=reduced?prog:rendered+(prog-rendered)*.30;if(Math.abs(rendered-prog)<.0005)rendered=prog;const position=[(box.left+box.width/2-r.left-r.width/2)*d,(r.top+r.height/2-box.top-box.height/2)*d],s=box.height*d/PK_H;const idle=reduced?0:(1-rendered)*Math.sin(t*1.4);const flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.83:rendered*.20;
- engine.begin(s*(1+.05*Math.sin(e*Math.PI)),position);const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),rot:[-.05-idle*.035+e*.16,idle*.13+rendered*.10-e*.26],roll:idle*.035-rendered*.024+e*.10,move:[0,-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:t,flash,opacity:1};const lighting=pkSealFX(o.tear,e,flash,o.move[1]);engine.lights(lighting.ambient);engine.pouch(o);engine.lights(lighting.spark);if(first&&engine.packet.ready){first=false;unit.classList.add('has-webgl');canvas.classList.add('is-ready')}canvas.dataset.tear=rendered.toFixed(3);if(opened&&e>=1){finish();callback?.();return}raf=requestAnimationFrame(frame)}
- raf=requestAnimationFrame(frame);return {progress(p){prog=p},open(next){if(reduced){finish();next();return}callback=next;openFrom=rendered;prog=1;opened=performance.now()},dispose:finish};
+// Transfer the actual canvas, textures and final pouch pose across the dialog's layout update.
+// The draw camera maps both objects through viewport coordinates. No cleared frame or second WebGL startup.
+const pkMix=(a,b,t)=>a+(b-a)*t;
+export function packFirstFlight(t,origin,target){
+ t=pkClamp(t);const rise=pkEase(t/.46),travel=pkEase((t-.24)/.76),drop=pkEase((t-.18)/.82),fade=1-pkEase((t-.48)/.46);
+ const startWidth=origin.width*.82,startH=startWidth*7/5,startY=origin.mouthY+startH*.50;
+ // Keep the rising card within the artwork area, clear of the collection heading.
+ const lift=Math.min(origin.scale*1.74,Math.max(origin.scale*.48,origin.mouthY-(target.y-target.width*.7)+target.width*.06));
+ return {x:pkMix(origin.x,target.x,travel),y:pkMix(startY-lift*rise,target.y,travel),width:pkMix(startWidth,target.width,travel),z:pkMix(-.72,0,pkEase((t-.44)/.56)),turn:Math.PI*(1-pkEase((t-.24)/.76)),drop,fade};
 }
-export function mountCardScene(root,stage,cards){const canvas=stage.querySelector('.pack-card-webgl');if(!canvas?.getContext||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return null;const engine=pkCreate(canvas,'');if(!engine)return null;try{for(let i=0;i<cards.length;i++)engine.cardTextures.push(pkCardTexture(engine.gl,cards[i],i))}catch(e){engine.dispose();console.warn('Card texture not available; using standard reveal.',e.message);return null}let raf=0,stopped=false;const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose();canvas.remove()};canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop()},{once:true});
- return {deal(i,done){if(stopped){done();return}const start=performance.now(),card=cards[i];let complete=false;const tick=now=>{if(stopped){if(!complete){complete=true;done()}return}if(!canvas.isConnected){stop();return}const {r,d}=engine.resize(),c=card.getBoundingClientRect(),mobile=window.innerWidth<900,t=pkClamp((now-start)/590),ease=pkEase(t),s=c.width*d/PK_W,endX=(mobile?0:(c.left+c.width/2-r.left-r.width/2))*d/s,endY=(r.top+r.height/2-c.top-c.height/2)*d/s,fly=Math.sin(Math.PI*t);const x=endX*ease,y=endY*ease-1.2*(1-ease)+fly*.52;engine.begin(s,[0,0]);engine.lights(pkCardFX(t,x,y));engine.card(i,{rot:[-.25*(1-ease),Math.PI*(1-ease)],roll:-.17*(1-ease),move:[x,y,-2.7*(1-ease)+fly*.65],time:t,opacity:1});if(t<1)raf=requestAnimationFrame(tick);else{complete=true;engine.begin(s,[0,0]);done()}};raf=requestAnimationFrame(tick)},dispose:stop};
+export function mountPackScene(root,unit){
+ const canvas=root.querySelector('.pack-sealed-webgl'),img=unit.querySelector('.pack-packet-body');if(!canvas?.getContext||!img)return null;
+ const engine=pkCreate(canvas,img.src);if(!engine)return null;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ let prog=0,rendered=0,start=performance.now(),opened=0,openFrom=0,raf=0,callback=null,stopped=false,first=true,transferred=false;
+ const finish=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose()};
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(transferred)return;unit.classList.remove('has-webgl');canvas.hidden=true;finish();if(callback)callback()},{once:true});
+ function frame(now){
+  if(!canvas.isConnected){finish();return}
+  const {r,d}=engine.resize(),box=unit.getBoundingClientRect(),t=(now-start)/1000,e=opened?pkClamp((now-opened)/820):0;
+  rendered=reduced?prog:rendered+(prog-rendered)*.30;if(Math.abs(rendered-prog)<.0005)rendered=prog;
+  const center={x:box.left+box.width/2,y:box.top+box.height/2},position=[(center.x-r.left-r.width/2)*d,(r.top+r.height/2-center.y)*d],s=box.height/PK_H*(1+.05*Math.sin(e*Math.PI));
+  const idle=reduced?0:(1-rendered)*Math.sin(t*1.4),flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.83:rendered*.20;
+  const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),rot:[-.05-idle*.035+e*.16,idle*.13+rendered*.10-e*.26],roll:idle*.035-rendered*.024+e*.10,move:[0,-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:t,flash,opacity:1};
+  engine.begin(s*d,position);const lighting=pkSealFX(o.tear,e,flash,o.move[1]);engine.lights(lighting.ambient);engine.pouch(o);engine.lights(lighting.spark);
+  if(first&&engine.packet.ready){first=false;unit.classList.add('has-webgl');canvas.classList.add('is-ready')}
+  canvas.dataset.tear=rendered.toFixed(3);
+  // Start the card while the real pouch still exists; the receiving scene continues its motion.
+  if(opened&&e>=.62){
+   if(!engine.packet.ready){finish();callback?.();return}
+   stopped=true;transferred=true;cancelAnimationFrame(raf);
+   const handoff={canvas,engine,pose:o,progress:e,origin:{...center,width:s*PK_W,scale:s,mouthY:center.y-(1.22+o.move[1])*s},claimed:false,dispose:()=>engine.dispose()};
+   try{callback?.(handoff)}finally{if(!handoff.claimed)handoff.dispose()}
+   return;
+  }
+  raf=requestAnimationFrame(frame)
+ }
+ raf=requestAnimationFrame(frame);
+ return {progress(p){prog=p},open(next){if(reduced){finish();next();return}callback=next;openFrom=rendered;prog=1;opened=performance.now()},dispose:finish};
+}
+export function mountCardScene(root,stage,cards,handoff){
+ const placeholder=stage.querySelector('.pack-card-webgl');
+ if(!placeholder?.getContext||window.matchMedia('(prefers-reduced-motion: reduce)').matches){handoff?.dispose?.();return null}
+ let canvas=placeholder,engine;
+ const shared=!!(handoff?.engine&&handoff.canvas);
+ if(shared){canvas=handoff.canvas;canvas.className='pack-card-webgl pack-shared-webgl is-ready';placeholder.remove();stage.append(canvas);engine=handoff.engine;handoff.claimed=true;canvas.dataset.continuous='true'}
+ else engine=pkCreate(canvas,'');
+ if(!engine)return null;
+ try{for(let i=0;i<cards.length;i++)engine.cardTextures.push(pkCardTexture(engine.gl,cards[i],i))}catch(e){engine.dispose();canvas.remove();console.warn('Card texture not available; using standard reveal.',e.message);return null}
+ let raf=0,stopped=false,activeDone=null;
+ const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose();canvas.remove()};
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();const done=activeDone;activeDone=null;stop();done?.()},{once:true});
+ return {shared,deal(i,done){
+  if(stopped){done();return}
+  const continuous=shared&&i===0,start=performance.now(),card=cards[i],duration=continuous?900:590;activeDone=done;
+  const tick=now=>{
+   if(stopped)return;if(!canvas.isConnected){stop();return}
+   const {r,d}=engine.resize(),c=card.getBoundingClientRect(),mobile=window.innerWidth<900,t=pkClamp((now-start)/duration),ease=pkEase(t);
+   const off=(x,y)=>[(x-r.left-r.width/2)*d,(r.top+r.height/2-y)*d];
+   if(continuous){
+    const target={x:mobile?r.left+r.width/2:c.left+c.width/2,y:c.top+c.height/2,width:c.width},origin=handoff.origin,flight=packFirstFlight(t,origin,target),drop=flight.drop;
+    const pouchScale=origin.scale*(1-.16*drop)*d,pouchOffset=off(origin.x,origin.y+drop*origin.scale*1.70),o={...handoff.pose,exit:pkMix(handoff.pose.exit,1,pkEase(t/.37)),roll:handoff.pose.roll+drop*.17,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.9};
+    const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1]);
+    engine.begin(pouchScale,pouchOffset);engine.lights(lighting.ambient);
+    engine.view(flight.width*d/PK_W,off(flight.x,flight.y));engine.card(i,{rot:[-.12*(1-ease),flight.turn],roll:-.09*(1-ease),move:[0,0,flight.z],time:t,opacity:1});
+    engine.view(pouchScale,pouchOffset);engine.pouch(o);if(t<.56)engine.lights(lighting.spark.map((v,j)=>j%7===4?v*(1-pkEase(t/.56)):v));
+   }else{
+    const s=c.width*d/PK_W,endX=(mobile?0:(c.left+c.width/2-r.left-r.width/2))*d/s,endY=(r.top+r.height/2-c.top-c.height/2)*d/s,fly=Math.sin(Math.PI*t),x=endX*ease,y=endY*ease-1.2*(1-ease)+fly*.52;
+    engine.begin(s,[0,0]);engine.lights(pkCardFX(t,x,y));engine.card(i,{rot:[-.25*(1-ease),Math.PI*(1-ease)],roll:-.17*(1-ease),move:[x,y,-2.7*(1-ease)+fly*.65],time:t,opacity:1});
+   }
+   canvas.dataset.deal=String(i+1);canvas.dataset.dealProgress=t.toFixed(3);
+   if(t<1)raf=requestAnimationFrame(tick);else{activeDone=null;engine.begin(c.width*d/PK_W,[0,0]);done()}
+  };
+  // Draw the first continuation frame synchronously, before the browser can paint the new layout.
+  if(continuous)tick(start);else raf=requestAnimationFrame(tick);
+ },dispose:stop};
 }

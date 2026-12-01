@@ -229,3 +229,18 @@
 .pack-sealed .pack-stage-intro{z-index:7}.pack-sealed-art{padding-top:30px}.pack-tear-unit.is-tearing .pack-tear-track:focus-visible{outline:none}
 @media(max-height:730px) and (max-width:899px){.pack-sealed-art{padding-top:18px}}
 @media(min-height:760px){.pack-sealed-art{padding-top:46px}}
+/* A single viewport-anchored canvas bridges the sealed and revealed layouts. */
+.pack-shared-webgl{inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
+.is-continuous-deal .pack-stage-intro{z-index:9;animation:pack-copy-bridge .32s ease-out both}
+.is-continuous-deal .pack-pagination,.is-continuous-deal .pack-gesture{animation:pack-copy-bridge .48s ease-out both}
+@keyframes pack-copy-bridge{from{opacity:.58;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+/* The transparent cut guide belongs to the existing gesture track, not a draggable button. */
+.pack-tear-guide{position:absolute;display:flex;align-items:center;gap:5px;left:2.5%;right:2.5%;top:50%;transform:translateY(-50%);color:#193b31b8;pointer-events:none;opacity:.83;transition:opacity .18s ease;filter:drop-shadow(0 1px 1px #fff9)}
+.pack-tear-guide svg{flex:none;opacity:.85}
+.pack-tear-guide i{flex:1;height:0;border-top:1.5px dashed #244d41bb;filter:drop-shadow(0 1px 0 #fff9)}
+.pack-tear-track:not([aria-valuenow="0"]) .pack-tear-guide,.pack-tear-unit.is-tearing .pack-tear-guide,.pack-tear-unit.is-torn .pack-tear-guide,.pack-tear-track[aria-disabled="true"] .pack-tear-guide{opacity:0}
+.pack-tear-track:has(.pack-tear-guide)::after{animation:none;opacity:0}
+/* A slow, staggered holographic sweep remains visible when the cards are idle. */
+.pack-drawn:not(.pack-reveal) .pack-card:not(.is-tilting) .pack-foil{animation:pack-idle-foil 7.2s cubic-bezier(.4,0,.4,1) infinite;animation-delay:calc(var(--card-i,0) * -1.08s)}
+@keyframes pack-idle-foil{0%,7%{opacity:0;transform:translate3d(-31%,-3%,0) rotate(27deg)}21%{opacity:.18}40%{opacity:.19;transform:translate3d(16%,3%,0) rotate(27deg)}52%{opacity:0;transform:translate3d(34%,4%,0) rotate(27deg)}100%{opacity:0;transform:translate3d(34%,4%,0) rotate(27deg)}}
+@media(prefers-reduced-motion:reduce){.pack-drawn:not(.pack-reveal) .pack-card:not(.is-tilting) .pack-foil,.is-continuous-deal .pack-stage-intro,.is-continuous-deal .pack-pagination,.is-continuous-deal .pack-gesture{animation:none!important}}
