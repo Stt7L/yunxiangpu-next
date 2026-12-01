@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
-import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packPouchAttitude,packGuideBounds} from '../src/pack-scene.js';
+import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
  const original=JSON.stringify(recipes),cards=drawRecipePack(recipes,5,[],()=>.4);
@@ -40,4 +40,10 @@ test('sealed pouch has a stable attitude and the projected guide is inset on pho
  assert.deepEqual(packPouchAttitude(0),{rot:[-.035,0],roll:0});
  assert.ok(Math.abs(packPouchAttitude(.6).rot[1])<.10);
  for(const width of [174,212,236,250]){const h=width*1160/768,g=packGuideBounds(width,h);assert.ok(g.left>=width*.085&&g.right>=width*.085);assert.ok(g.left<width*.17&&g.right<width*.17);assert.ok(Math.abs(g.dy)<h*.025);assert.ok(Math.abs(g.tilt)<3);}
+});
+test('opening light peaks during the tear and smoothly subsides when the seal detaches',()=>{
+ assert.equal(packFlashVisibility(0),1);assert.equal(packFlashVisibility(.32),1);
+ let prior=1;for(let i=33;i<=100;i++){const val=packFlashVisibility(i/100);assert.ok(val<=prior&&val>=0);prior=val;}
+ assert.ok(packFlashVisibility(.62)<.35);assert.ok(packFlashVisibility(1)<.05);
+ assert.equal(packSealLight(1,packFlashVisibility(.62)).power,packFlashVisibility(.62));
 });

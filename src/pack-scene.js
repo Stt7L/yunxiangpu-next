@@ -32,7 +32,12 @@ export const PACK_CARD_THICKNESS=.0095;
 export function packSealLight(tear,visibility=1){
  const open=pkClamp(Number.isFinite(tear)?tear:0),visible=pkClamp(Number.isFinite(visibility)?visibility:0);
  const width=2.015*open,power=Math.pow(open,.78)*pkEase(open/.085)*visible;
- return {width,center:-1.0075+width*.5,power,height:.30+1.07*Math.pow(open,.65),spread:.16+.64*open};
+ return {width,center:-1.0075+width*.5,power,height:.48+1.68*Math.pow(open,.65),spread:.15+.73*open};
+}
+// The bright opening flash peaks while the foil is attached, then dies away before the cards settle.
+export function packFlashVisibility(opening=0){
+ const e=pkClamp(Number.isFinite(opening)?opening:0);
+ return 1-.96*pkEase((e-.32)/.42);
 }
 const pkVtx=`
 precision mediump float;
@@ -125,8 +130,8 @@ void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=textu
  if(uKind>2.5&&uKind<4.5){float grazing=1.-abs(dot(n,eye));float sweep=vUV.x*.76+vUV.y*.42-(uTime*1.46-.23);float foil=exp(-sweep*sweep*130.)*grazing;vec3 sheen=mix(vec3(.43,.85,.74),vec3(.86,.75,.95),vUV.x);color=tex.rgb*(.91+.10*diffuse)+sheen*foil*.14+vec3(.94,.88,.74)*spec*.045;}
  gl_FragColor=vec4(color,uOpacity);
 }`;
-// Integrate a soft, advecting 3D density field along the actual camera ray.
-// Shade only a padded projected bounding region, never an opaque cone/flat textured sheet.
+// Optical bloom, not smoke: a single coherent upward light field and a local horizontal lens flare.
+// Both passes derive their origin, direction and width from the projected, physically opened lip.
 const pkSealGlowV=`
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -136,10 +141,10 @@ precision mediump float;
 attribute vec2 aUV;
 uniform vec2 uViewport,uOffset,uRotate;
 uniform vec3 uMove;
-uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread;
+uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread,uPass;
 void main(){
- // Generous bounds include the volume's outer falloff, even as the seal moves.
- vec2 p=vec2(uCenter+(aUV.x-.5)*(uWidth+uSpread*3.7+1.0),1.185+mix(-.50,uHeight*1.38+.55,aUV.y))+uMove.xy;
+ // The near-zero outer falloff fits inside this generous bound across phone and desktop.
+ vec2 p=vec2(uCenter+(aUV.x-.5)*(uWidth+uSpread*5.4+1.65),1.218+(uPass>.5?mix(-.70,.70,aUV.y):mix(-.74,uHeight*1.48+.38,aUV.y)))+uMove.xy;
  gl_Position=vec4((p*uScale+uOffset)*2./uViewport,0.,1.);
 }`;
 const pkSealGlowF=`
@@ -150,44 +155,58 @@ precision mediump float;
 #endif
 uniform vec2 uViewport,uOffset,uRotate;
 uniform vec3 uMove;
-uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread,uPower,uTime;
-vec3 unrotate(vec3 p){
- float cz=cos(uRoll),sz=sin(uRoll),cy=cos(uRotate.y),sy=sin(uRotate.y),cx=cos(uRotate.x),sx=sin(uRotate.x);
- p=vec3(p.x*cz+p.y*sz,-p.x*sz+p.y*cz,p.z);
- p=vec3(p.x*cy-p.z*sy,p.y,p.x*sy+p.z*cy);
- return vec3(p.x,p.y*cx+p.z*sx,-p.y*sx+p.z*cx);
+uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread,uPower,uTime,uPass;
+float bell(float x){return exp(-x*x);}
+vec2 projectLip(vec3 p){
+ float cx=cos(uRotate.x),sx=sin(uRotate.x),cy=cos(uRotate.y),sy=sin(uRotate.y),cz=cos(uRoll),sz=sin(uRoll);
+ p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);
+ p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy);
+ p=vec3(p.x*cz-p.y*sz,p.x*sz+p.y*cz,p.z)+uMove;
+ return p.xy/(1.-p.z/8.);
 }
 void main(){
- vec2 ray=(gl_FragCoord.xy-uViewport*.5-uOffset)/uScale;
- float optical=0.,warmth=0.;
- // Twelve fixed depth samples: true camera-ray integration with an upward-moving density field.
- for(int i=0;i<12;i++){
-  float z=1.18-float(i)*.215;
-  vec3 p=unrotate(vec3(ray*(1.-z/8.),z)-uMove);
-  float h=(p.y-1.185)/max(.30,uHeight),rise=max(h,0.);
-  float fade=smoothstep(-.10,.055,h)*(1.-smoothstep(.27,1.10,h));
-  float halfWidth=uWidth*.5+.055+uSpread*(.14+.93*rise);
-  float thickness=.16+uSpread*.26+rise*.40;
-  float advect=p.y*5.8-uTime*2.35;
-  float curl=sin(advect+sin(p.z*4.7+p.x*2.1)*1.30);
-  float drift=.07*rise*curl+.055*rise*sin(advect*.58+p.z*3.2);
-  float x=(p.x-uCenter-drift)/max(halfWidth,.09),d=(p.z+.12+rise*.12)/thickness;
-  float envelope=exp(-x*x*2.15-d*d*2.45)*(1.-smoothstep(.86,1.32,abs(x)))*(1.-smoothstep(.9,1.4,abs(d)));
-  // Irregular, moving pockets of light curl upward at different depths/rates.
-  float flow=.50+.24*sin(p.x*8.4+p.z*5.0+curl*1.9+advect*.55)+.18*sin(p.z*8.1-p.x*4.0+advect*1.27);
-  float soft=pow(clamp(flow,0.,1.),1.65);
-  // A few coherent luminous wisps survive depth integration; their curved crests advect upward.
-  float phase=11.7*(p.x-uCenter)+p.z*2.1+1.65*sin(p.y*3.5-uTime*1.9+p.z*1.4);
-  float wisps=pow(.5+.5*sin(phase),3.2)*(.62+.38*sin(advect*.87+p.x*2.));
-  float density=envelope*fade*exp(-rise*1.60)*(.19+.58*soft+1.06*wisps);
-  optical+=density*.215;warmth+=density*.215*exp(-rise*5.4);
+ vec2 samplePos=(gl_FragCoord.xy-uViewport*.5-uOffset)/uScale;
+ vec2 a=projectLip(vec3(uCenter-uWidth*.5,1.218,.12)),b=projectLip(vec3(uCenter+uWidth*.5,1.218,.12));
+ vec2 axis=b-a;float span=max(length(axis),.002);axis=axis/span;
+ vec2 up=vec2(-axis.y,axis.x),delta=samplePos-(a+b)*.5;
+ float x=dot(delta,axis),y=dot(delta,up),rise=max(0.,y),halfSpan=span*.5;
+ // A subtle broad luminance pulse keeps light alive without bending the beam into streaks.
+ float pulse=.965+.035*sin(uTime*5.7);
+ float radiance=uPower*pulse;
+ float topRoom=max(0.,(uViewport.y-gl_FragCoord.y)/uScale);
+ float sideRoom=max(0.,min(gl_FragCoord.x,uViewport.x-gl_FragCoord.x)/uScale);
+ float viewportFade=smoothstep(0.,.66,topRoom)*smoothstep(0.,.47,sideRoom);
+ if(uPass<.5){
+  // Tall vertical core, broad saturated yellow bloom, and near-mouth spill.
+  float upGate=smoothstep(-.17,.035,y);
+  float narrow=.047+halfSpan*.59+rise*.080;
+  float wide=.16+halfSpan*1.04+rise*.12;
+  float vertical=bell(rise/(uHeight*.65))*(1.-smoothstep(uHeight*.73,uHeight*1.26,rise));
+  float core=bell((x-.04*span)/narrow)*vertical*upGate;
+  float halo=bell((x-.015*span)/wide)*bell((y-.13)/(uHeight*.74))*(1.-smoothstep(uHeight*.68,uHeight*1.28,rise))*smoothstep(-.58,.07,y);
+  float base=bell(x/(.10+halfSpan*1.05))*bell(y/(.17+.06*uPower));
+  float energy=radiance*(1.53*core+.40*halo+.40*base);
+  float alpha=(1.-exp(-energy*1.72))*viewportFade;
+  if(alpha<.002)discard;
+  float tint=clamp(core*.82+base*.25,0.,1.);
+  vec3 color=mix(vec3(1.,.79,.025),vec3(1.,.97,.48),tint);
+  gl_FragColor=vec4(color,min(alpha,.96));
+ }else{
+  // The opening itself is the bright emitter. The brightest point follows the rightward tear front.
+  float beyond=max(abs(x)-halfSpan,0.);
+  float edge=bell(beyond/(.045+span*.025));
+  float seam=edge*bell(y/.020);
+  float contact=edge*bell(y/(.065+span*.026))*.55;
+  float tipX=x-halfSpan;
+  float focus=bell(tipX/(.080+span*.035))*bell(y/.080);
+  float streak=bell(tipX/(.22+span*.37))*bell(y/.025);
+  float bloom=bell(tipX/(.21+span*.12))*bell(y/(.17+span*.055));
+  float energy=radiance*(1.28*seam+.49*contact+1.25*focus+.47*streak+.29*bloom);
+  float alpha=(1.-exp(-energy*1.65))*viewportFade;
+  if(alpha<.002)discard;
+  vec3 color=mix(vec3(1.,.82,.10),vec3(1.,1.,.78),clamp(.80*seam+.67*focus+.22*streak,0.,1.));
+  gl_FragColor=vec4(color,min(alpha,.98));
  }
- float alpha=1.-exp(-optical*uPower*3.65);
- alpha=min(alpha,.88);
- if(alpha<.002)discard;
- float core=clamp(warmth/max(optical,.0001),0.,1.);
- vec3 color=mix(vec3(.91,.69,.34),vec3(1.,.956,.77),core);
- gl_FragColor=vec4(color,alpha);
 }`;
 const pkPointV=`precision mediump float;attribute vec3 aPos;attribute vec4 aData;uniform vec2 uViewport,uOffset;uniform float uScale;varying vec4 vData;void main(){float w=1.-aPos.z/8.;gl_Position=vec4((aPos.xy*uScale+uOffset*w)*2./uViewport,-aPos.z*.09,w);gl_PointSize=aData.x*uScale/w;vData=aData;}`;
 const pkPointF=`precision mediump float;varying vec4 vData;void main(){vec2 raw=gl_PointCoord*2.-1.;vec2 q=raw;q.x*=vData.z;float radius=length(q);float g=exp(-radius*radius*5.8)*(1.-smoothstep(.45,1.,radius))*(1.-smoothstep(.54,1.,abs(raw.x)))*(1.-smoothstep(.73,1.,abs(raw.y)));vec3 c=mix(vec3(.99,.72,.37),vec3(.28,.80,.68),vData.w);c=mix(c,vec3(1.,.92,.75),pow(g,4.)*.25);gl_FragColor=vec4(c,g*vData.y);}`;
@@ -207,13 +226,15 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
  function view(s,off){scale=s;offset=off}
  function begin(s,off){view(s,off);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
  function draw(kind,side,tex,o,geometry=grid){if(o.opacity===0)return;gl.useProgram(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,geometry.vb);const a=attr(mesh,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geometry.ib);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.t);gl.uniform1i(uni(mesh,'uMap'),0);u2(mesh,'uViewport',[w,h]);u2(mesh,'uOffset',offset);u2(mesh,'uRotate',o.rot||[0,0]);u3(mesh,'uMove',o.move||[0,0,0]);for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uTear:o.tear||0,uExit:o.exit||0,uSide:side,uKind:kind,uTime:o.time||0,uCardAspect:5/7,uCardThickness:PACK_CARD_THICKNESS,uHasMap:1,uFlash:o.flash||0,uLight:o.light?.power||0,uOpacity:o.opacity??1}))u1(mesh,k,v);gl.drawElements(gl.TRIANGLES,geometry.n,gl.UNSIGNED_SHORT,0)}
- function sealLight(o){
+ function sealLight(o,pass=0){
   const light=o.light;if(!light||light.power<.001)return;
-  gl.useProgram(glow);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);
+  gl.useProgram(glow);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
+  if(pass){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+  else gl.disable(gl.BLEND);
   gl.bindBuffer(gl.ARRAY_BUFFER,glowQuad.vb);const a=attr(glow,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glowQuad.ib);
   u2(glow,'uViewport',[w,h]);u2(glow,'uOffset',offset);u2(glow,'uRotate',o.rot||[0,0]);u3(glow,'uMove',o.move||[0,0,0]);
-  for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uCenter:light.center,uWidth:light.width,uHeight:light.height,uSpread:light.spread,uPower:light.power,uTime:o.time||0}))u1(glow,k,v);
-  gl.drawElements(gl.TRIANGLES,glowQuad.n,gl.UNSIGNED_SHORT,0);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
+  for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uCenter:light.center,uWidth:light.width,uHeight:light.height,uSpread:light.spread,uPower:light.power,uTime:o.time||0,uPass:pass}))u1(glow,k,v);
+  gl.drawElements(gl.TRIANGLES,glowQuad.n,gl.UNSIGNED_SHORT,0);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
  }
  function pouch(o){
   const fading=o.opacity<1;if(fading){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
@@ -228,26 +249,23 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
 // Champagne highlights and a cool jade reflected haze; no opaque white cone or screen-wide flare.
 function pkSealFX(p,t,flash=0,mouthY=0,time=0,visibility=1){
- const ambient=[],spark=[],add=(list,x,y,z,size,a,stretch,hue)=>{a*=visibility;if(a>.005)list.push(x,y+mouthY,z,size,a,stretch,hue)};
- const open=pkClamp(p),lip=1.22,front=-1.06+2.12*open,center=-1.06+open*1.06;
+ const ambient=[],spark=[],add=(list,x,y,z,size,a,stretch,hue=0)=>{if(a>.005)list.push(x,y+mouthY,z,size,a,stretch,hue)};
+ const open=pkClamp(p),lip=1.22;
+ // No fog sprites or layered rays; the two optical passes provide the light.
+ // Sparse floating gold dust follows the opening and a short scatter marks the release.
  if(open>0){
-  // A restrained soft halo supports the integrated volume; the white core stays inside the mouth.
-  add(ambient,center,lip+.10,-.25,1.45+open*.78,(.055+flash*.09)*open,.70,.30);
-  add(spark,front,lip+.025,.28,.13,.23*open,1,0);
-  for(let i=0;i<24;i++){
+  for(let i=0;i<16;i++){
    const u=((i*37+9)%101)/101;if(u>open)continue;
-   const age=(time*(.41+(i%4)*.055)+((i*53)%103)/103)%1;
-   const drift=Math.sin(i*2.4+age*4.0)*(.065+age*.20)*open;
-   const x=-1.04+2.08*u+drift,y=lip+.03+age*(.36+.83*open),z=-.14+Math.sin(i*2.1+age*3.)*.22;
-   add(ambient,x,y,z,.017+(i%4)*.010,Math.sin(Math.PI*age)*open*(.13+(i%4)*.060),i%4===0?1.5:1,i%5===0?.62:.08);
+   const age=(time*(.34+(i%4)*.045)+((i*53)%103)/103)%1;
+   const x=-1.04+2.08*u+Math.sin(i*2.4+age*2.2)*(.04+age*.10)*open;
+   const y=lip+.035+age*(.28+.73*open),z=-.14+Math.sin(i*2.1+age*3.)*.18;
+   add(ambient,x,y,z,.013+(i%4)*.009,Math.sin(Math.PI*age)*open*visibility*(.07+(i%4)*.05),i%4===0?1.3:1);
   }
  }
  if(flash>0&&t>0){
   const e=pkClamp(t);
-  add(ambient,center,lip+.27,-.32,2.9,flash*.22,1.1,.67);
-  add(spark,center,lip+.02,.39,Math.max(.3,2.05*open),flash*.20,.20,.08);
-  for(let i=0;i<30;i++){const a=i*2.39996,q=((i*61)%97)/97,spread=.16+((i*37)%91)/78,z=(q-.5)*e*1.2,xx=Math.cos(a)*spread*e,yy=lip+(.13+Math.abs(Math.sin(a))*1.13)*e;
-   add(z<0?ambient:spark,xx,yy,z,.017+(i%4)*.010,flash*(.16+(i%4)*.075),i%7===0?1.7:1,i%4===0?.75:.08);
+  for(let i=0;i<35;i++){const a=i*2.39996,q=((i*61)%97)/97,spread=.16+((i*37)%91)/78,z=(q-.5)*e*1.2,xx=Math.cos(a)*spread*e,yy=lip+(.13+Math.abs(Math.sin(a))*1.13)*e;
+   add(z<0?ambient:spark,xx,yy,z,.015+(i%4)*.010,flash*(.19+(i%4)*.075),i%7===0?1.4:1);
   }
  }
  return {ambient,spark};
@@ -283,7 +301,8 @@ export function mountPackScene(root,unit){
   const center={x:box.left+box.width/2,y:box.top+box.height/2},position=[(center.x-r.left-r.width/2)*d,(r.top+r.height/2-center.y)*d],s=box.height/PK_H*(1+.05*Math.sin(e*Math.PI));
   const flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.64:rendered*.16;
   const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),...packPouchAttitude(e),move:[0,-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:reduced?0:t,flash,opacity:1};
-  o.light=packSealLight(o.tear);engine.begin(s*d,position);engine.sealLight(o);const lighting=pkSealFX(o.tear,e,flash,o.move[1],reduced?0:t);engine.lights(lighting.ambient);engine.pouch(o);engine.lights(lighting.spark);
+  o.lightVisibility=packFlashVisibility(e);o.light=packSealLight(o.tear,o.lightVisibility);
+  engine.begin(s*d,position);engine.sealLight(o);const lighting=pkSealFX(o.tear,e,flash,o.move[1],reduced?0:t,o.lightVisibility);engine.lights(lighting.ambient);engine.pouch(o);engine.sealLight(o,1);engine.lights(lighting.spark);
   canvas.dataset.lightPower=o.light.power.toFixed(3);canvas.dataset.lightWidth=o.light.width.toFixed(3);
   if(first&&engine.packet.ready){first=false;unit.classList.add('has-webgl');canvas.classList.add('is-ready')}
   canvas.dataset.tear=rendered.toFixed(3);
@@ -322,11 +341,12 @@ export function mountCardScene(root,stage,cards,handoff){
    if(continuous){
     const target={x:mobile?r.left+r.width/2:c.left+c.width/2,y:c.top+c.height/2,width:c.width},origin=handoff.origin,flight=packFirstFlight(t,origin,target),drop=flight.drop;
     const pouchScale=origin.scale*(1-.16*drop)*d,pouchOffset=off(origin.x,origin.y+drop*origin.scale*1.70),o={...handoff.pose,exit:pkMix(handoff.pose.exit,1,pkEase(t/.37)),roll:handoff.pose.roll+drop*.17,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.9};
-    const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1],o.time,1-pkEase((t-.08)/.74));
-    o.light=packSealLight(o.tear,1-pkEase((t-.08)/.74));canvas.dataset.lightPower=o.light.power.toFixed(3);
+    o.lightVisibility=(handoff.pose.lightVisibility??1)*(1-pkEase(t/.43));
+    const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1],o.time,o.lightVisibility);
+    o.light=packSealLight(o.tear,o.lightVisibility);canvas.dataset.lightPower=o.light.power.toFixed(3);
     engine.begin(pouchScale,pouchOffset);engine.sealLight(o);engine.lights(lighting.ambient);
     engine.view(flight.width*d/PK_W,off(flight.x,flight.y));engine.card(i,{rot:[-.12*(1-ease),flight.turn],roll:-.09*(1-ease),move:[0,0,flight.z],time:t,opacity:1});
-    engine.view(pouchScale,pouchOffset);engine.pouch(o);if(t<.56)engine.lights(lighting.spark.map((v,j)=>j%7===4?v*(1-pkEase(t/.56)):v));
+    engine.view(pouchScale,pouchOffset);engine.pouch(o);engine.sealLight(o,1);if(t<.56)engine.lights(lighting.spark.map((v,j)=>j%7===4?v*(1-pkEase(t/.56)):v));
    }else{
     const s=c.width*d/PK_W,endX=(mobile?0:(c.left+c.width/2-r.left-r.width/2))*d/s,endY=(r.top+r.height/2-c.top-c.height/2)*d/s,fly=Math.sin(Math.PI*t),x=endX*ease,y=endY*ease-1.2*(1-ease)+fly*.52;
     engine.begin(s,[0,0]);engine.lights(pkCardFX(t,x,y));engine.card(i,{rot:[-.25*(1-ease),Math.PI*(1-ease)],roll:-.17*(1-ease),move:[x,y,-2.7*(1-ease)+fly*.65],time:t,opacity:1});

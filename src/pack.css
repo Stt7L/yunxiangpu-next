@@ -230,6 +230,8 @@
 .pack-tear-track{height:66px}
 @media(prefers-reduced-motion:reduce){.pack-card-webgl{display:none}.pack-sealed-webgl{transition:none}}
 .pack-sealed .pack-stage-intro{z-index:7}.pack-sealed-art{padding-top:30px}.pack-tear-unit.is-tearing .pack-tear-track:focus-visible{outline:none}
+/* Preserve type contrast over the bright optically rendered opening, without a masking panel. */
+.pack-sealed:has(.pack-tear-unit:is(.is-tearing,.is-torn)) .pack-stage-intro{ text-shadow:0 1px 3px #172019bd,0 0 9px #17201980 }
 @media(max-height:730px) and (max-width:899px){.pack-sealed-art{padding-top:18px}}
 @media(min-height:760px){.pack-sealed-art{padding-top:46px}}
 /* A single viewport-anchored canvas bridges the sealed and revealed layouts. */
