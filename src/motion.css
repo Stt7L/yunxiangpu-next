@@ -209,7 +209,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .personal-identity{display:flex;gap:15px;align-items:center;min-width:0}
 .profile-avatar{position:relative;width:78px;height:78px;flex:none;border-radius:24px;background:#e7f0e9;overflow:visible;display:grid;place-items:center;border:1px solid #ffffffc9;box-shadow:0 4px 16px #233c2914}
 .profile-avatar>img,.rail-profile>img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
-.profile-avatar>i{display:grid;place-items:center;position:absolute;bottom:-5px;right:-5px;border-radius:50%;width:24px;height:24px;background:#222;color:#fff;border:2px solid #fff}
 .avatar-initial{display:grid;place-items:center;font-weight:740;font-size:27px;color:#3d775f;line-height:1}
 .personal-name{min-width:0}
 .personal-tag{display:flex;align-items:center;gap:6px;font-size:11px;color:#537261;font-weight:650;margin-bottom:7px}
@@ -326,7 +325,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:899px){input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea,select{font-size:16px!important;-webkit-text-size-adjust:100%}.ingredient-fields input,.ingredient-fields select{font-size:16px!important}.search-field input{font-size:16px!important}.nav-item span{white-space:nowrap}}
 .atlas-icon{display:inline-block;flex:none;width:var(--atlas-size);height:var(--atlas-size);background-size:400% 400%;background-repeat:no-repeat;vertical-align:middle}
 .price-icon.ingredient-icon{display:grid;place-items:center}
-.price-summary-art{background:#eaf3ec!important}
+.price-summary-art{background:#e8f1eb;color:#377a64;border-color:#dce9e0}.price-summary-art svg{display:block;stroke-width:1.55}
 .guest-avatar-art{width:100%;height:100%;border-radius:inherit;background:#e7eee9;display:grid;place-items:center;overflow:hidden}
 .guest-avatar-art .atlas-icon{width:65%;height:65%}
 .topbar-actions [hidden]{display:none!important}

@@ -71,7 +71,7 @@ test('云仔启动页和场景插画包含在离线预览，成本占比拥有�
 test('价格库内置 14 类使用不同图标；荣誉收藏可重温徽章',()=>{
  const h=harness();h.run("openPage('prices')");assert.equal(new Set([...h.el('#app').innerHTML.matchAll(/data-category-icon="([^"]+)"/g)].map(x=>x[1])).size,14);
  h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/登录 \/ 注册/);assert.match(h.el('#app').innerHTML,/热爱收藏家/);assert.doesNotMatch(h.el('#app').innerHTML,/>NEXT</);
- assert.match(h.el('#app').innerHTML,/data-action="edit-profile" aria-label="编辑个人资料"/);h.run("actions['edit-profile']()");assert.match(h.el('#overlay').innerHTML,/编辑个人资料/);h.run("closeOverlay(false)");
+ assert.equal((h.el('#app').innerHTML.match(/data-action="edit-profile"/g)||[]).length,1);assert.match(h.el('#app').innerHTML,/<span class="profile-avatar"/);h.run("actions['edit-profile']()");assert.match(h.el('#overlay').innerHTML,/编辑个人资料/);h.run("closeOverlay(false)");
  h.run("openDetail(SEEDS.find(r=>r.steps.length).id);actions.cook({dataset:{id:overlay.id}});for(let i=0;i<30&&overlay.type==='cook';i++)actions['cook-next']()");
  assert.match(h.el('#overlay').innerHTML,/award-orbit-path/);assert.match(h.el('#overlay').innerHTML,/award-medal/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-gold/);
  h.run("closeOverlay(false);openPage('me');actions['milestone-all']()");assert.match(h.el('#overlay').innerHTML,/荣誉收藏/);assert.match(h.el('#overlay').innerHTML,/milestone-entry/);
@@ -92,10 +92,12 @@ test('四栏导航、厨房三段、圆角排序、共享普通用户只读',()=
  h.run("actions['shared-edit']({dataset:{id:SEEDS[0].id}})");assert.equal(h.run('sharedEditor'),true);assert.match(h.el('#overlay').innerHTML,/发布共享配方/);
  h.run("closeOverlay()");assert.equal(h.run('state.draft'),null);
 });
-test('随机精选稳定取 12 份，价格库与首页币种使用生成素材',()=>{
- const h=harness();assert.equal(h.run('featuredIds.length'),12);assert.equal(h.run('new Set(featuredIds).size'),12);assert.doesNotMatch(h.el('#app').innerHTML,/待补价格/);assert.match(h.el('#app').innerHTML,/原材料价格库/);
- h.run("openPage('prices')");assert.match(h.el('#app').innerHTML,/atlas-icon/);assert.match(h.el('#app').innerHTML,/data-category-icon="egg"/);
+test('随机精选稳定取 12 份，货币入口为清晰线性 SVG，分类图标保留',()=>{
+ const h=harness();assert.equal(h.run('featuredIds.length'),12);assert.equal(h.run('new Set(featuredIds).size'),12);assert.doesNotMatch(h.el('#app').innerHTML,/待补价格/);assert.match(h.el('#app').innerHTML,/原材料价格库/);assert.match(h.el('#app').innerHTML,/<span class="stat-icon"><svg[^>]*>[\s\S]*?M7\.25 12\.5h4\.5/);
+ h.run("openPage('prices')");assert.match(h.el('#app').innerHTML,/atlas-icon/);assert.match(h.el('#app').innerHTML,/data-category-icon="egg"/);assert.match(h.el('#app').innerHTML,/<span class="price-summary-art"><svg[^>]*>/);
 });
+
+test('登录后我的空间仅有一个直接编辑资料入口',()=>{const h=harness();h.run("activeUser={id:'qa-admin',email:'test@example.invalid'};openPage('me')");const body=h.el('#app').innerHTML;assert.equal((body.match(/data-action="edit-profile"/g)||[]).length,1);assert.match(body,/<span class="profile-avatar"/);assert.match(body,/编辑资料/);h.run("actions['edit-profile']()");assert.match(h.el('#overlay').innerHTML,/编辑个人资料/);});
 
 test('在线登录可选自动登录和查看密码',()=>{
  const h=harness();h.ctx.location.protocol='https:';h.run("makeOverlay('auth',{mode:'signin'})");
