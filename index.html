@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./public/brand/apple-touch-icon.png?v=3">
   <link rel="stylesheet" href="./src/styles.css">
   <link rel="stylesheet" href="./src/motion.css">
-  <link rel="stylesheet" href="./src/pack.css">
+  <link rel="stylesheet" href="./src/pack.css?v=10">
   <style>
     #launch-screen{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:#fafaf9;color:#202321;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;transition:opacity .2s ease;pointer-events:none}
     .launch-content{text-align:center;padding:24px;transform:translateY(-4vh)}.launch-content img{display:block;width:min(59vw,238px);height:auto;aspect-ratio:1.1;object-fit:contain;margin:0 auto 10px}.launch-content h1{font-size:31px;font-weight:750;letter-spacing:.05em;margin:0}.launch-content p{font-size:13px;letter-spacing:.12em;color:#6a7770;margin-top:9px}.launch-progress{display:block;width:56px;height:4px;border-radius:10px;background:#e7eae7;margin:26px auto 0;overflow:hidden}.launch-progress i{display:block;width:24px;height:100%;border-radius:10px;background:#78bca7;animation:launch-glide 1.15s ease-in-out infinite alternate}@keyframes launch-glide{from{transform:translateX(-8px)}to{transform:translateX(40px)}}#launch-screen.launch-ready{opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s .2s}@media(prefers-reduced-motion:reduce){.launch-progress i{animation:none}#launch-screen{transition:none}}
@@ -28,6 +28,6 @@
   <div id="overlay"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <input id="importFile" type="file" accept=".json,application/json" hidden>
-  <script type="module" src="./src/app.js"></script>
+  <script type="module" src="./src/app.js?v=10"></script>
 </body>
 </html>
