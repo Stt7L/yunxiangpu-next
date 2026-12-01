@@ -12,12 +12,15 @@ export function spring(el){return playMotion(el,[{transform:'scale(.94)'},{trans
 export function revealIn(root,scroll=null){
   if(!root?.querySelectorAll)return;
   observers.get(root)?.disconnect();
-  const list=[...root.querySelectorAll('.home-intro,.hero-card,.stat-card,.content-section,.page-heading,.recipe-card,.recipe-row,.price-card,.settings-card,.profile-card,.detail-cover,.detail-hero-title,.detail-section,.scaling-card,.cost-panel,.choice-row,.cook-step,.milestone-card')].filter(e=>!e.closest('.marquee-copy'));
+  // A visible page already crossfades as a whole. Do not simultaneously move its children.
+  const list=[...root.querySelectorAll('.recipe-card,.recipe-row,.price-card,.settings-card,.detail-section,.cost-panel,.cook-step')].filter(e=>!e.closest('.marquee-copy,.featured-marquee'));
   if(!motionAllowed()||typeof IntersectionObserver==='undefined')return;
+  const view=scroll?.getBoundingClientRect?.(),bottom=view?.bottom??globalThis.innerHeight,top=view?.top??0;
+  const pending=list.filter(e=>{const b=e.getBoundingClientRect();return b.top>=bottom||b.bottom<=top});
   const observer=new IntersectionObserver(entries=>{
-    let i=0;for(const {target,isIntersecting} of entries){if(!isIntersecting)continue;observer.unobserve(target);playMotion(target,[{opacity:.72,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],{duration:260,delay:Math.min(i++*28,112)})}
-  },{root:scroll,threshold:.08,rootMargin:'0px 0px -10px 0px'});
-  observers.set(root,observer);list.forEach(e=>observer.observe(e));
+    let i=0;for(const {target,isIntersecting} of entries){if(!isIntersecting)continue;observer.unobserve(target);playMotion(target,[{opacity:.82,transform:'translateY(3px)'},{opacity:1,transform:'translateY(0)'}],{duration:210,delay:Math.min(i++*18,54)})}
+  },{root:scroll,threshold:.05,rootMargin:'0px 0px 28px 0px'});
+  observers.set(root,observer);pending.forEach(e=>observer.observe(e));
 }
 export function stopReveal(root){observers.get(root)?.disconnect()}
 export function prepareImages(root){
@@ -44,6 +47,7 @@ export function animateValue(el,to,format,from){
 }
 export function animateNumbers(root,previous,formats,initial=false){
   for(const el of root?.querySelectorAll?.('[data-number]')||[]){
+    if(!['total','footer-total'].includes(el.dataset.numKey))continue;
     const to=Number(el.dataset.number),format=formats[el.dataset.numFormat];if(!format)continue;
     animateValue(el,to,format,previous?.get(el.dataset.numKey)??(initial?0:to));
   }

@@ -13,25 +13,25 @@ function harness(){
  vm.runInContext(script,ctx);return {ctx,el,saved,listeners,run:code=>vm.runInContext(code,ctx)};
 }
 test('独立 HTML 真实脚本初始化和五个页面模板',()=>{
- const h=harness();assert.match(h.el('#app').innerHTML,/把喜欢的味道/);assert.match(h.el('#app').innerHTML,/你的配方本还是空白/);
+ const h=harness();assert.match(h.el('#app').innerHTML,/把喜欢的味道/);assert.match(h.el('#app').innerHTML,/你的配方本还是空白/);assert.match(h.el('#app').innerHTML,/开始制作/);assert.doesNotMatch(h.el('#app').innerHTML,/制作计划/);
  for(const [page,title] of [['recipes','我的配方'],['prices','原材料价格库'],['discover','共享精选'],['me','我的空间'],['home','留在手边']]){
   h.run("openPage("+JSON.stringify(page)+")");assert.ok(h.el('#app').innerHTML.includes(title));assert.match(h.el('#app').innerHTML,/class="mobile-nav"/);assert.match(h.el('#app').innerHTML,/class="desktop-rail"/);
-  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,215);
+  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,216);
   if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,58)
  }
 });
-test('导入配方、保存、倍数、采购清单、制作计划、收藏、制作模式',()=>{
+test('导入配方、保存、倍数、采购清单、收藏、制作模式',()=>{
  const h=harness();h.run("actions.create();actions['open-text-import']()");assert.match(h.el('#overlay').innerHTML,/智能导入/);
  h.el('#pasteInput').value='测试蛋糕\n食材\n鸡蛋 2个\n制作步骤\n1. 混匀\n2. 烤制';
  h.run("actions['parse-text']()");assert.match(h.el('#overlay').innerHTML,/测试蛋糕/);assert.match(h.el('#overlay').innerHTML,/价格库已匹配/);
  h.run("actions['save-recipe']()");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('page'),'recipes');assert.equal(h.run('overlay.type'),'detail');assert.ok(h.saved.has('yunxiangpu.next.v1'));assert.match(h.el('#overlay').innerHTML,/¥1.20/);
- h.run("actions['factor-plus']()");assert.equal(h.run('overlay.factor'),1.5);assert.match(h.el('#overlay').innerHTML,/¥1.80/);
- h.run("actions['add-shopping']({dataset:{id:overlay.id}});actions['add-plan']({dataset:{id:overlay.id}});actions.favorite({dataset:{id:overlay.id}})");assert.equal(h.run('state.shopping[0].amount'),3);assert.equal(h.run('state.plans[0].factor'),1.5);assert.equal(h.run('state.favorites.length'),1);
- h.run("actions.cook({dataset:{id:overlay.id}})");assert.match(h.el('#overlay').innerHTML,/混匀/);h.run("actions['cook-next']()");assert.match(h.el('#overlay').innerHTML,/烤制/);h.run("actions['cook-next']()");assert.equal(h.run('overlay.type'),'milestone');assert.equal(h.run('state.milestones.length'),1);assert.equal(h.run('state.milestones[0].factor'),1.5);assert.match(h.el('#overlay').innerHTML,/MILESTONE UNLOCKED/);h.run("closeOverlay();openPage('me')");assert.match(h.el('#app').innerHTML,/制作里程碑/);assert.equal(h.run('parseBackup(backupState(state)).milestones.length'),1)
+ h.run("actions['factor-plus']()");assert.equal(h.run('overlay.factor'),1.5);assert.match(h.el('#overlay').innerHTML,/¥1.80/);assert.equal((h.el('#overlay').innerHTML.match(/data-number=/g)||[]).length,2);assert.match(h.el('#overlay').innerHTML,/detail-menu/);assert.doesNotMatch(h.el('#overlay').innerHTML,/加入制作计划/);
+ h.run("actions['add-shopping']({dataset:{id:overlay.id}});actions.favorite({dataset:{id:overlay.id}})");assert.equal(h.run('state.shopping[0].amount'),3);assert.equal(h.run('state.favorites.length'),1);
+ h.run("actions.cook({dataset:{id:overlay.id}})");assert.match(h.el('#overlay').innerHTML,/混匀/);h.run("actions['cook-next']()");assert.match(h.el('#overlay').innerHTML,/烤制/);h.run("actions['cook-next']()");assert.equal(h.run('overlay.type'),'milestone');assert.equal(h.run('state.milestones.length'),1);assert.equal(h.run('state.milestones[0].factor'),1.5);assert.match(h.el('#overlay').innerHTML,/ACHIEVEMENT UNLOCKED/);h.run("closeOverlay();openPage('me')");assert.match(h.el('#app').innerHTML,/制作里程碑/);assert.equal(h.run('parseBackup(backupState(state)).milestones.length'),1)
 });
 test('原共享配方另存不修改种子，价格新增和关联核算',()=>{
  const h=harness();h.run("openDetail(SEEDS[0].id)");assert.match(h.el('#overlay').innerHTML,/保存到我的配方/);h.run("actions['copy-recipe']({dataset:{id:SEEDS[0].id}})");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('SEEDS.length'),58);assert.notEqual(h.run('state.recipes[0].id'),h.run('SEEDS[0].id'));
- h.run("actions['new-price']()");h.ctx.formData={name:'验证材料',group:'验证',total:'12',quantity:'2',unit:'千克(kg)',spec:'2kg',source:'测试采购'};h.run("actions['save-price']()");assert.equal(h.run('state.prices.length'),216);assert.equal(h.run("state.prices.find(p=>p.name==='验证材料').unitPrice"),6);assert.equal(h.run('state.priceHistory.length'),1);assert.match(h.el('#overlay').innerHTML,/验证材料/);
+ h.run("actions['new-price']()");h.ctx.formData={name:'验证材料',group:'验证',total:'12',quantity:'2',unit:'千克(kg)',spec:'2kg',source:'测试采购'};h.run("actions['save-price']()");assert.equal(h.run('state.prices.length'),217);assert.equal(h.run("state.prices.find(p=>p.name==='验证材料').unitPrice"),6);assert.equal(h.run('state.priceHistory.length'),1);assert.match(h.el('#overlay').innerHTML,/验证材料/);
 });
 test('打包内容无联网依赖、CSS 断点、可访问性样式和独立存储',()=>{
  assert.doesNotMatch(html,/<script[^>]*src=/);assert.doesNotMatch(html,/<link[^>]*href=.*\.css/);

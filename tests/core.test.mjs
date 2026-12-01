@@ -5,9 +5,9 @@ import {ALIASES} from '../src/seed-data.js';
 const p=(name,unit,unitPrice,yuanPerKg=null)=>normalizePrice({name,unit,unitPrice,yuanPerKg,kind:unit==='个'?'piece':'weight'});
 const recipe=()=>normalizeRecipe({name:'测试芝士蛋糕',category:'蛋糕',ingredients:[{name:'面粉',amount:200,unit:'g'},{name:'牛奶',amount:100,unit:'ml'},{name:'鸡蛋',amount:2,unit:'个'}],steps:['混匀','烤制'],yieldCount:4,packaging:2,loss:10,sellingPrice:8});
 const prices=[p('面粉','kg',20),p('牛奶','L',10),p('鸡蛋','个',.6,9.84)];
-test('独立初始数据：58 份精选、215 项价格、空白个人空间',()=>{
- const s=defaultState();assert.equal(s.recipes.length,0);assert.equal(s.prices.length,215);assert.equal(SEEDS.length,58);assert.equal(Object.keys(ALIASES).length,187);assert.equal(new Set(SEEDS.map(r=>r.id)).size,58);
- assert.equal(new Set(s.prices.map(r=>r.name)).size,215);
+test('独立初始数据：58 份精选、216 项价格、空白个人空间',()=>{
+ const s=defaultState();assert.equal(s.recipes.length,0);assert.equal(s.prices.length,216);assert.equal(SEEDS.length,58);assert.equal(Object.keys(ALIASES).length,187);assert.equal(new Set(SEEDS.map(r=>r.id)).size,58);
+ assert.equal(new Set(s.prices.map(r=>r.name)).size,216);
  for(const r of SEEDS){assert.ok(r.name);assert.ok(r.ingredients.length||r.steps.length);assert.ok(r.ingredients.every(i=>i.name));assert.ok(Number.isFinite(recipeCosts(r,s.prices).total))}
  assert.ok(s.prices.every(x=>Number.isFinite(x.unitPrice)&&x.unitPrice>=0));
 });
@@ -34,7 +34,7 @@ test('中文食谱解析、分类、步骤、引用与草稿核对',()=>{
 test('本地存储独立、正确持久化并安全降级',()=>{
  const map=new Map([['old_demo_key','do not touch']]);const store={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
  const s=defaultState();s.recipes.push(recipe());assert.equal(writeState(s,store),true);assert.equal(readState(store).recipes[0].name,'测试芝士蛋糕');assert.equal(map.get('old_demo_key'),'do not touch');assert.ok(map.has(STORAGE_KEY));
- assert.equal(readState({getItem(){throw Error('blocked')}}).prices.length,215);assert.equal(writeState(s,{setItem(){throw Error('quota')}}),false)
+ assert.equal(readState({getItem(){throw Error('blocked')}}).prices.length,216);assert.equal(writeState(s,{setItem(){throw Error('quota')}}),false)
 });
 test('备份全量合并、复制映射、重复导入不重复、价格可选',()=>{
  const s=defaultState(),r=recipe();s.recipes=[r];s.favorites=[r.id,SEEDS[0].id];s.profile.name='测试';s.plans=[{id:'p_1',recipeId:r.id,factor:1.5}];s.categories=['测试类别'];s.priceHistory=[{name:'面粉',at:'2026-01-01',before:10,after:20,unit:'kg'}];addToShopping(s,r,2);s.prices[0].unitPrice=100;
@@ -49,3 +49,5 @@ test('采购清单仅聚合同名同单位未完成项',()=>{
 test('导入内容安全规范化，非法 id 不进入 HTML 属性',()=>{
  const r=normalizeRecipe({id:'"><script>alert(1)</script>',name:'样品',cover:'javascript:alert(1)',ingredients:[{name:'鸡蛋',amount:1,unit:'个'}]});assert.match(r.id,/^[a-zA-Z0-9_-]+$/);assert.equal(r.cover,'');assert.equal(r.ingredients.length,1)
 });
+
+test('新价格匹配和半成品动态核算；不编造包装净重或夹心价格',()=>{const state=defaultState(),p=state.prices;assert.equal(lookupPrice('糖霜',p).name,'糖霜/糖粉');assert.equal(lookupPrice('大豆油',p).yuanPerKg,10);assert.ok(lookupPrice('面糊',p).unitPrice>0);const missing=SEEDS.flatMap(r=>recipeCosts(r,p).missing.map(x=>x.name));assert.deepEqual(missing.sort(),['有夹心','面粉'].sort());const old=backupState(state);old.prices=old.prices.filter(x=>x.name!=='食水');old.prices[0].unitPrice=123;const upgraded=readState({getItem(){return JSON.stringify(old)}});assert.equal(upgraded.prices[0].unitPrice,123);assert.ok(upgraded.prices.some(x=>x.name==='食水'));});
