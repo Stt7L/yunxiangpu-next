@@ -1,0 +1,159 @@
+import { PRICE_SEEDS, RAW_RECIPES, ALIASES } from './seed-data.js';
+
+export const STORAGE_KEY = 'yunxiangpu.next.v1';
+export const CATEGORIES = ['蛋糕','饼干','面包','慕斯','塔类','酱料','饮品','布丁','冰淇淋','其他'];
+export const UNITS = ['克(g)','千克(kg)','毫升(ml)','升(L)','个','枚','只','块','片','包','袋','盒','瓶','杯','汤匙','茶匙','勺','根','颗','滴','适量'];
+const PIECES = new Set(['个','枚','只','颗']);
+export const clone = x => JSON.parse(JSON.stringify(x));
+export const id = () => 'yx_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
+const safeId = v => typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v)?v:id();
+export const norm = val => String(val??'').trim().toLowerCase().replace(/\s+/g,'').replace(/[（]/g,'(').replace(/[）]/g,')');
+export const num = (val, fallback=0) => val==='' || val==null || !Number.isFinite(Number(val)) ? fallback : Number(val);
+export function qty(val) {
+  const s=String(val??'').trim().replace(/½/g,'0.5').replace(/¼/g,'0.25').replace(/¾/g,'0.75');
+  if(!s) return null;
+  if(/^\d+(?:\.\d+)?$/.test(s)) return Number(s);
+  const f=s.match(/^(\d+)\s*\/\s*(\d+)$/);return f&&+f[2]>0?+f[1]/+f[2]:null;
+}
+export function unitName(val) {
+  const u=norm(val);
+  if(['g','克','克(g)','克g','公克'].includes(u))return '克(g)';
+  if(['kg','千克','千克(kg)','千克kg','公斤'].includes(u))return '千克(kg)';
+  if(['ml','毫升','毫升(ml)','毫升ml'].includes(u))return '毫升(ml)';
+  if(['l','升','升(l)','升l','公升'].includes(u))return '升(L)';
+  if(u==='适量'||u==='少许')return '适量';
+  return String(val||'克(g)').trim();
+}
+export const money = val => '¥'+Math.max(0,Number(val)||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+export const displayQty = val => Number.isFinite(val)?Number(val.toFixed(3)).toString():'—';
+export const freshIngredient = () => ({id:id(),name:'',amount:'',unit:'克(g)',group:'食材',override:null});
+export const freshRecipe = () => ({id:id(),name:'',category:'其他',cover:'',ingredients:[freshIngredient()],steps:[],note:'',source:'',yieldCount:'',yieldUnit:'份',packaging:0,loss:0,sellingPrice:'',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+function normalizeIngredient(item, group='食材'){
+  if(Array.isArray(item)) item={name:item[0],amount:item[1],unit:item[2]};
+  if(!item||typeof item!=='object') return null;
+  return {id:id(),name:String(item.name??item.n??'').trim(),amount:String(item.amount??item.qty??item.quantity??''),unit:unitName(item.unit),group:String(item.group??group),override:qty(item.override??item.overrideUnitPrice??item.unitPrice)};
+}
+export function normalizeRecipe(raw, opts={}){
+  if(!raw||typeof raw!=='object')return null;
+  const name=String(raw.name??raw.n??raw.title??'').trim().slice(0,120);if(!name)return null;
+  let list=[];
+  if(Array.isArray(raw.ingredients)) {
+    for(const item of raw.ingredients){if(item&&(Array.isArray(item.items)||Array.isArray(item.ingredients))){list.push(...(item.items||item.ingredients).map(x=>normalizeIngredient(x,item.name||item.title||'食材')))}else list.push(normalizeIngredient(item))}
+  }else if(Array.isArray(raw.ingredientGroups||raw.groups)){
+    for(const g of raw.ingredientGroups||raw.groups){if(!g)continue;list.push(...(g.items||g.ingredients||g.ings||[]).map(x=>normalizeIngredient(x,g.name??g.title??'食材')))}
+  }else if(Array.isArray(raw.ings))list=raw.ings.map(x=>normalizeIngredient(x));
+  const steps=Array.isArray(raw.steps)?raw.steps.map(s=>typeof s==='string'?s:String(s?.text||s?.description||'')).filter(Boolean):String(raw.steps||'').split(/\r?\n/).filter(Boolean);
+  const safeCover=String(raw.cover??raw.image??'');
+  return {id:safeId(opts.id||raw.id),name,category:String(raw.category??raw.c??'其他').slice(0,28),cover:opts.seed?'seed:'+raw.coverId:(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(safeCover)||/^seed:\d+$/.test(safeCover)?safeCover:''),ingredients:list.filter(x=>x&&x.name),steps,note:String(raw.note??raw.notes??''),source:String(raw.source??raw.sourceUrl??''),yieldCount:qty(raw.yieldCount??raw.servings??raw.yield)||'',yieldUnit:String(raw.yieldUnit||'份').slice(0,10),packaging:Math.max(0,num(raw.packaging)),loss:Math.min(100,Math.max(0,num(raw.loss))),sellingPrice:qty(raw.sellingPrice)??'',createdAt:String(raw.createdAt||new Date().toISOString()),updatedAt:String(raw.updatedAt||new Date().toISOString()),...(opts.seed?{seed:true}:{})};
+}
+export const SEEDS=RAW_RECIPES.map(r=>normalizeRecipe(r,{id:r.id,seed:true})).filter(Boolean);
+export function lookupPrice(name,prices){
+  const key=norm(name);if(!key)return null;
+  const exact=prices.find(p=>norm(p.name)===key);if(exact)return exact;
+  const aliasKey=Object.keys(ALIASES).find(x=>norm(x)===key);
+  return aliasKey?prices.find(p=>norm(p.name)===norm(ALIASES[aliasKey]))||null:null;
+}
+export function itemUnitPrice(item,price){
+  const override=qty(item.override);
+  if(override!==null)return {value:override,mode:'manual'};
+  if(!price)return null;
+  const u=unitName(item.unit),pu=unitName(price.unit);
+  const direct=qty(price.unitPrice), perKg=qty(price.yuanPerKg);
+  if(u===pu&&direct!==null)return {value:direct,mode:'reference'};
+  if(price.kind==='piece'&&PIECES.has(u)&&PIECES.has(pu)&&direct!==null)return {value:direct,mode:'reference'};
+  if(u==='克(g)'||u==='千克(kg)'){
+    const basis=perKg??(pu==='千克(kg)'?direct:pu==='克(g)'&&direct!==null?direct*1000:null);
+    return basis===null?null:{value:u==='克(g)'?basis/1000:basis,mode:'reference'};
+  }
+  if(u==='毫升(ml)'||u==='升(L)'){
+    if(pu==='毫升(ml)'&&direct!==null)return {value:u==='升(L)'?direct*1000:direct,mode:'reference'};
+    if(pu==='升(L)'&&direct!==null)return {value:u==='毫升(ml)'?direct/1000:direct,mode:'reference'};
+    // Density is not assumed: avoid silently converting arbitrary mass prices to volume.
+    return null;
+  }
+  return null;
+}
+export function recipeCosts(recipe,prices,factor=1){
+  factor=Number.isFinite(Number(factor))&&factor>0?Number(factor):1;
+  let raw=0;const rows=(recipe.ingredients||[]).filter(x=>String(x.name||'').trim()).map(item=>{
+    const q=qty(item.amount),price=lookupPrice(item.name,prices),u=itemUnitPrice(item,price);
+    const cost=q===null||!u?null:q*u.value*factor;if(cost!==null)raw+=cost;
+    return {...item,scaled:q===null?null:q*factor,cost,price,mode:u?.mode??null,unitPrice:u?.value??null};
+  });
+  const missing=rows.filter(x=>x.cost===null);
+  const loss=raw*Math.min(100,Math.max(0,num(recipe.loss)))/100;
+  const packaging=Math.max(0,num(recipe.packaging))*factor;
+  const total=raw+loss+packaging;
+  const count=qty(recipe.yieldCount);const units=count&&count>0?count*factor:null;
+  const perUnit=units?total/units:null;const selling=qty(recipe.sellingPrice);
+  return {rows,missing,raw,loss,packaging,total,units,perUnit,complete:missing.length===0&&rows.length>0,margin:perUnit!==null&&selling>0?(selling-perUnit)/selling*100:null,profit:perUnit!==null&&selling!==null?selling-perUnit:null};
+}
+export function parseRecipeText(text){
+  const lines=String(text||'').replace(/\r/g,'').split('\n').map(l=>l.trim().replace(/^[\s•·*\-—]+/,'')).filter(Boolean);
+  const result=freshRecipe();result.ingredients=[];let title='',mode='auto',group='食材',notes=[],steps=[];
+  const units='千克|公斤|公克|毫升|kg|ml|克|升|g|l|个|只|枚|勺|滴|片|块|根|包|袋|盒|瓶|颗|茶匙|汤匙|杯';
+  const re1=new RegExp('^(.+?)[\\s:：,，]*(\\d+(?:\\.\\d+)?(?:/\\d+)?)\\s*('+units+')\\s*(?:[（(].*?[)）])?$','i');
+  const re2=new RegExp('^(\\d+(?:\\.\\d+)?(?:/\\d+)?)\\s*('+units+')\\s+(.+)$','i');
+  for(const line of lines){
+    if(/^(?:[【\[])?(?:食材|原料|材料|配料|配方|用料)(?:清单)?[】\]:：\s]*$/i.test(line)){mode='ingredients';group='食材';continue}
+    if(/^(?:[【\[])?(?:制作(?:过程|步骤|方法)?|做法|步骤|烹饪|操作)[】\]:：\s]*$/i.test(line)){mode='steps';continue}
+    if(/^(?:备注|小贴士|提示)[:：]?/.test(line)){mode='notes';notes.push(line.replace(/^(?:备注|小贴士|提示)[:：]?/,'').trim());continue}
+    if(/https?:\/\//.test(line)){result.source=line.match(/https?:\/\/[^\s]+/)?.[0]||'';continue}
+    let m=line.match(re1), rev=line.match(re2);
+    if(mode!=='steps'&&mode!=='notes'&&(m||rev||/^.+?\s*(适量|少许)$/.test(line))){
+      let n,a,u;if(m){[,,a,u]=m;n=m[1]}else if(rev){a=rev[1];u=rev[2];n=rev[3]}else{n=line.replace(/\s*(适量|少许)$/,'');a='';u='适量'}
+      n=n.replace(/^[0-9]+[.、]\s*/,'').trim();if(n){result.ingredients.push({...freshIngredient(),name:n,amount:a,unit:unitName(u),group});continue}
+    }
+    if(mode==='steps'||/^(?:\d+[.、）)]|第[一二三四五六七八九十\d]+步|[①②③④⑤⑥⑦⑧⑨⑩])/.test(line)){mode='steps';steps.push(line.replace(/^(?:\d+[.、）)]|第[一二三四五六七八九十\d]+步[:：]?|[①②③④⑤⑥⑦⑧⑨⑩])\s*/,''));continue}
+    if(!title&&mode==='auto'){title=line.replace(/^食谱(?:名|名称)?[:：]\s*/,'').slice(0,120);continue}
+    if(mode==='steps')steps.push(line);else notes.push(line);
+  }
+  result.name=title;result.steps=steps;result.note=notes.filter(Boolean).join('\n');
+  const key=title+' '+notes.join(' ');
+  result.category=/曲奇|桃酥|饼干/.test(key)?'饼干':/蛋糕|布朗尼|芝士|戚风/.test(key)?'蛋糕':/面包|吐司|可颂/.test(key)?'面包':/慕斯/.test(key)?'慕斯':/奶茶|咖啡|饮品/.test(key)?'饮品':'其他';
+  if(!result.ingredients.length)result.ingredients=[freshIngredient()];
+  return result;
+}
+export function normalizePrice(p){
+  const name=String(p?.name||'').trim();const v=qty(p?.unitPrice);
+  if(!name||v===null)return null;const unit=unitName(p.unit);
+  return {name,group:String(p.group||'自定义'),kind:p.kind==='piece'?'piece':'weight',unit,unitPrice:v,yuanPerKg:qty(p.yuanPerKg)??(unit==='千克(kg)'?v:unit==='克(g)'?v*1000:null),source:String(p.source||'自定义采购价格'),updatedAt:String(p.updatedAt||new Date().toISOString().slice(0,10)),origin:String(p.origin||''),spec:String(p.spec||'')};
+}
+export function defaultState(){
+  return {version:1,recipes:[],prices:clone(PRICE_SEEDS),favorites:[],recent:[],shopping:[],plans:[],categories:[],priceHistory:[],profile:{name:''},draft:null};
+}
+export function sanitizeState(raw){
+  const base=defaultState();if(!raw||typeof raw!=='object')return base;
+  const recipes=Array.isArray(raw.recipes)?raw.recipes.map(x=>normalizeRecipe(x)).filter(Boolean):[];
+  const ps=Array.isArray(raw.prices)?raw.prices.map(normalizePrice).filter(Boolean):[];
+  return {...base,recipes,prices:ps.length?ps:base.prices,favorites:Array.isArray(raw.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],recent:Array.isArray(raw.recent)?raw.recent.filter(x=>typeof x==='string').slice(0,20):[],shopping:Array.isArray(raw.shopping)?raw.shopping.filter(x=>x&&x.name).map(x=>({id:safeId(x.id),name:String(x.name),unit:unitName(x.unit),amount:Math.max(0,num(x.amount)),done:!!x.done})):[],plans:Array.isArray(raw.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],categories:Array.isArray(raw.categories)?raw.categories.filter(x=>typeof x==='string'):[],priceHistory:Array.isArray(raw.priceHistory)?raw.priceHistory.slice(0,200):[],profile:{name:String(raw.profile?.name||'').slice(0,30)},draft:raw.draft&&typeof raw.draft==='object'?raw.draft:null};
+}
+export function readState(storage){try{storage??=globalThis.localStorage;const v=storage.getItem(STORAGE_KEY);return v?sanitizeState(JSON.parse(v)):defaultState()}catch{return defaultState()}}
+export function writeState(state,storage){try{storage??=globalThis.localStorage;storage.setItem(STORAGE_KEY,JSON.stringify(state));return true}catch{return false}}
+export function backupState(state){return {app:'YunXiangPu Next',schema:1,exportedAt:new Date().toISOString(),recipes:state.recipes,prices:state.prices,favorites:state.favorites,shopping:state.shopping,plans:state.plans,categories:state.categories,priceHistory:state.priceHistory,profile:state.profile}}
+export function parseBackup(input){
+  const raw=typeof input==='string'?JSON.parse(input):input;
+  const list=Array.isArray(raw)?raw:Array.isArray(raw?.recipes)?raw.recipes:raw?.recipe?[raw.recipe]:raw?.name?[raw]:null;
+  if(!list&&!Array.isArray(raw?.prices))throw Error('无法识别备份格式。请导入云享谱 JSON 文件。');
+  return {recipes:(list||[]).map(r=>normalizeRecipe(r)).filter(Boolean),prices:(Array.isArray(raw?.prices)?raw.prices:[]).map(normalizePrice).filter(Boolean),categories:(Array.isArray(raw?.categories)?raw.categories:[]).filter(x=>typeof x==='string'),favorites:Array.isArray(raw?.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],shopping:Array.isArray(raw?.shopping)?raw.shopping.filter(x=>x&&typeof x.name==='string'&&qty(x.amount)!==null).map(x=>({id:safeId(x.id),name:x.name,amount:qty(x.amount),unit:unitName(x.unit),done:!!x.done})):[],plans:Array.isArray(raw?.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:x.recipeId,factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],priceHistory:Array.isArray(raw?.priceHistory)?raw.priceHistory.filter(x=>x&&typeof x.name==='string'&&typeof x.at==='string'&&qty(x.after)!==null).map(x=>({name:x.name,at:x.at,before:qty(x.before),after:qty(x.after),unit:unitName(x.unit)})):[],profile:{name:String(raw?.profile?.name||'').slice(0,30)}};
+}
+export function mergeBackup(state,backup,includePrices=true){
+  const next=clone(state),imported=[],mapping=new Map();
+  const signature=r=>JSON.stringify([r.name,r.category,r.ingredients.map(i=>[i.name,i.amount,i.unit,i.group,i.override]),r.steps,r.note,r.packaging,r.loss,r.sellingPrice,r.yieldCount,r.yieldUnit,r.cover]);
+  for(const r of backup.recipes){const match=next.recipes.find(x=>signature(x)===signature(r));if(match){mapping.set(r.id,match.id);continue}const newR={...r,id:next.recipes.some(x=>x.id===r.id)||SEEDS.some(x=>x.id===r.id)?id():r.id,updatedAt:new Date().toISOString()};delete newR.seed;mapping.set(r.id,newR.id);next.recipes.unshift(newR);imported.push(newR.id)}
+  if(includePrices)for(const p of backup.prices){const i=next.prices.findIndex(x=>norm(x.name)===norm(p.name));if(i===-1)next.prices.push(p);else next.prices[i]=p}
+  next.categories=[...new Set([...next.categories,...backup.categories])];
+  const resolve=rid=>mapping.get(rid)||rid, exists=rid=>next.recipes.some(x=>x.id===rid)||SEEDS.some(x=>x.id===rid);
+  next.favorites=[...new Set([...next.favorites,...(backup.favorites||[]).map(resolve).filter(exists)])];
+  for(const p of backup.plans||[]){const recipeId=resolve(p.recipeId);if(exists(recipeId)&&!next.plans.some(x=>x.id===p.id||x.recipeId===recipeId&&x.factor===p.factor))next.plans.push({...p,recipeId})}
+  for(const item of backup.shopping||[]){if(!next.shopping.some(x=>x.id===item.id||norm(x.name)===norm(item.name)&&x.unit===item.unit&&x.amount===item.amount&&x.done===item.done))next.shopping.push(item)}
+  if(includePrices){for(const h of backup.priceHistory||[])if(!next.priceHistory.some(x=>x.name===h.name&&x.at===h.at))next.priceHistory.push(h);next.priceHistory.sort((a,b)=>String(b.at).localeCompare(String(a.at)));next.priceHistory=next.priceHistory.slice(0,200)}
+  if(!next.profile.name&&backup.profile?.name)next.profile.name=backup.profile.name;
+  return {state:next,imported:imported.length};
+}
+export function addToShopping(state,recipe,factor=1){
+  for(const row of recipe.ingredients||[]){if(!row.name)continue;const q=qty(row.amount);if(q===null)continue;
+    const found=state.shopping.find(x=>norm(x.name)===norm(row.name)&&unitName(x.unit)===unitName(row.unit)&&!x.done);
+    if(found)found.amount+=q*factor;else state.shopping.push({id:id(),name:row.name,amount:q*factor,unit:unitName(row.unit),done:false});
+  }
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f6f4">
+  <meta name="description" content="云享谱 Next · 配方记录、原料价格与烘焙成本工作台">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./public/brand/app-icon.webp" type="image/webp">
+  <link rel="apple-touch-icon" href="./public/brand/app-icon.webp">
+  <link rel="stylesheet" href="./src/styles.css">
+  <title>云享谱 · 每一份热爱</title>
+</head>
+<body>
+  <div id="app" aria-live="off"></div>
+  <div id="overlay"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <input id="importFile" type="file" accept=".json,application/json" hidden>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>
