@@ -104,3 +104,14 @@ test('在线登录可选自动登录和查看密码',()=>{
  assert.match(h.el('#overlay').innerHTML,/id="rememberSession"/);assert.match(h.el('#overlay').innerHTML,/aria-label="显示密码"/);
  const e=h.el('#authPassword');e.type='password';h.run("actions['toggle-password']({setAttribute(){},innerHTML:''})");assert.equal(e.type,'text');h.run("actions['toggle-password']({setAttribute(){},innerHTML:''})");assert.equal(e.type,'password');
 });
+test('灵感卡包抽取五张不同食谱卡，打开详情后保留卡组',()=>{
+ const h=harness();assert.match(h.el('#app').innerHTML,/data-action="pack-open"/);
+ h.run("actions['pack-open']()");assert.match(h.el('#overlay').innerHTML,/撕开卡包/);
+ h.run("actions['pack-draw']()");const first=JSON.parse(h.run('JSON.stringify(packDeckIds)'));
+ assert.equal(first.length,5);assert.equal(new Set(first).size,5);
+ assert.equal((h.el('#overlay').innerHTML.match(/data-action="pack-detail"/g)||[]).length,5);
+ assert.equal((h.el('#overlay').innerHTML.match(/class="pack-card-image"/g)||[]).length,5);
+ h.run("actions['pack-detail']({dataset:{id:packDeckIds[0]}})");assert.equal(h.run('overlay.type'),'detail');assert.equal(h.run('overlay.fromPack'),true);
+ h.run("actions.close()");assert.equal(h.run('overlay.type'),'pack');assert.equal(h.run('overlay.returnCard'),first[0]);assert.deepEqual(JSON.parse(h.run('JSON.stringify(packDeckIds)')),first);
+ h.run("packLastDraw=0;actions['pack-draw']()");const next=JSON.parse(h.run('JSON.stringify(packDeckIds)'));assert.equal(next.length,5);assert.ok(next.every(id=>!first.includes(id)));assert.equal(h.run('state.recipes.length'),0);
+});
