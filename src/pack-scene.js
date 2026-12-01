@@ -13,6 +13,13 @@ export function packSealPose(u,p){
 }
 export function packTearLift(u,p){return packSealPose(u,p).y}
 export const PACK_CARD_THICKNESS=.0095;
+// Aperture in pouch-space, driven by the same interpolated tear progress as the foil.
+// Width is the released length; radiance ramps smoothly and fades during the card handoff.
+export function packSealLight(tear,visibility=1){
+ const open=pkClamp(Number.isFinite(tear)?tear:0),visible=pkClamp(Number.isFinite(visibility)?visibility:0);
+ const width=2.015*open,power=Math.pow(open,.78)*pkEase(open/.085)*visible;
+ return {width,center:-1.0075+width*.5,power,height:.30+1.07*Math.pow(open,.65),spread:.16+.64*open};
+}
 const pkVtx=`
 precision mediump float;
 attribute vec2 aUV;
@@ -72,7 +79,7 @@ void main(){vec2 uv=aUV;if(uKind<.5)uv.y=mix(.119,1.,uv.y);else if(uKind<1.5)uv.
 }`;
 const pkFrag=`
 precision mediump float;
-uniform sampler2D uMap;uniform float uKind,uSide,uTear,uExit,uTime,uHasMap,uFlash,uOpacity;
+uniform sampler2D uMap;uniform float uKind,uSide,uTear,uExit,uTime,uHasMap,uFlash,uOpacity,uLight;
 varying vec2 vUV;varying vec3 vNormal,vPos;varying float vFold;
 void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=texture2D(uMap,uv);if(uKind<1.5&&tex.a<.19)discard;
  vec3 n=normalize(vNormal),eye=normalize(vec3(0.,0.,8.)-vPos);
@@ -82,10 +89,60 @@ void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=textu
  if(uKind>2.5&&uKind<4.5&&uHasMap<.5)color=vec3(.08,.28,.22);
  if(uKind>4.5)color=vec3(.70,.65,.52);
  color=color*(.69+.36*diffuse)+vec3(1.,.87,.62)*spec*.30+vec3(.32,.9,.76)*edge*.34+max(0.,dot(n,rim))*.13;
- if(uKind<.5){float opening=smoothstep(0.,.17,uTear-vUV.x);float lip=exp(-abs(vUV.y-.119)*65.)*opening; color+=vec3(.85,.69,.31)*lip*(.12+uFlash*.45);}
- if(uKind>1.5&&uKind<2.5){float a=smoothstep(0.,.2,uTear-vUV.x);color=mix(vec3(.29,.255,.185),vec3(.86,.75,.49),pow(sin(vUV.y*3.14159),3.)*a*(.46+uFlash*.34));if(a<.01||vUV.x<.016||vUV.x>.984)discard;}
+ if(uKind<.5){
+  float opening=smoothstep(0.,.17,uTear-vUV.x),edgeDist=max(0.,vUV.y-.119);
+  float lip=exp(-edgeDist*76.)*opening,spill=exp(-edgeDist*15.)*opening*uLight;
+  // Warm emission grazes the lip; the diffuse reflection falls off down the printed foil.
+  color+=vec3(1.,.78,.37)*lip*(.12+uLight*.64+uFlash*.25)+vec3(.92,.65,.27)*spill*.19;
+  color=mix(color,vec3(1.,.96,.78),lip*uLight*.35);
+ }
+ if(uKind>.5&&uKind<1.5){
+  float released=smoothstep(0.,.18,uTear-vUV.x),inside=exp(-abs(vUV.y-.119)*23.);
+  color+=vec3(1.,.79,.40)*released*inside*uLight*(1.-uExit)*(.27+(uSide<0.? .29:0.));
+ }
+ if(uKind>1.5&&uKind<2.5){
+  float a=smoothstep(0.,.2,uTear-vUV.x);
+  if(a<.01||vUV.x<.016||vUV.x>.984)discard;
+  float middle=pow(max(0.,sin(vUV.y*3.14159)),2.);
+  float energy=a*uLight;vec3 lining=mix(vec3(.29,.255,.185),vec3(.86,.75,.49),middle*a*(.46+uFlash*.34));
+  color=mix(lining,vec3(1.,.91,.62),energy*(.48+.45*middle));
+  color+=vec3(.23,.16,.055)*energy*middle;
+ }
  if(uKind>2.5&&uKind<4.5){float grazing=1.-abs(dot(n,eye));float sweep=vUV.x*.76+vUV.y*.42-(uTime*1.46-.23);float foil=exp(-sweep*sweep*130.)*grazing;vec3 sheen=mix(vec3(.43,.85,.74),vec3(.86,.75,.95),vUV.x);color=tex.rgb*(.91+.10*diffuse)+sheen*foil*.14+vec3(.94,.88,.74)*spec*.045;}
  gl_FragColor=vec4(color,uOpacity);
+}`;
+// A small analytic volume, anchored to the actual 3D mouth and rendered behind the pouch.
+// The soft aperture contour, scattering and narrow ray variations are evaluated per pixel.
+const pkSealGlowV=`
+precision mediump float;
+attribute vec2 aUV;
+uniform vec2 uViewport,uOffset,uRotate;
+uniform vec3 uMove;
+uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread;
+varying vec2 vGlowUV;
+vec3 glowRot(vec3 p){float cx=cos(uRotate.x),sx=sin(uRotate.x),cy=cos(uRotate.y),sy=sin(uRotate.y),cz=cos(uRoll),sz=sin(uRoll);p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy);return vec3(p.x*cz-p.y*sz,p.x*sz+p.y*cz,p.z);}
+void main(){float y=aUV.y;float w=uWidth+uSpread*(.18+1.8*y);vec3 p=glowRot(vec3(uCenter+(aUV.x-.5)*w,1.185+y*uHeight,-.13-y*.18))+uMove;
+ float z=1.-p.z/8.;gl_Position=vec4((p.xy*uScale+uOffset*z)*2./uViewport,-p.z*.09,z);vGlowUV=aUV;
+}`;
+const pkSealGlowF=`
+precision mediump float;
+uniform float uPower,uTime,uWidth;
+varying vec2 vGlowUV;
+void main(){
+ float y=vGlowUV.y,x=vGlowUV.x*2.-1.;
+ float side=1.-smoothstep(.56,1.,abs(x));
+ float top=1.-smoothstep(.45,1.,y);
+ float base=exp(-y*5.8)*pow(side,.65);
+ float veil=exp(-x*x*3.4-y*2.8)*side*top;
+ // Gentle discontinuities in the scattering resemble uneven light passing between the foil lips.
+ float rays=.60+.22*cos(x*19.+y*3.2+sin(uTime*.80)*.6)+.12*cos(x*39.-y*2.7+uTime*.35);
+ float shafts=pow(max(0.,rays),2.)*exp(-y*2.3)*side*top;
+ float fade=smoothstep(0.,.018,y)*top;
+ float alpha=uPower*fade*(base*.52+veil*.26+shafts*.25);
+ alpha=min(alpha,.82);
+ if(alpha<.003)discard;
+ vec3 warm=mix(vec3(.98,.64,.24),vec3(1.,.94,.70),exp(-y*5.3)*.83);
+ gl_FragColor=vec4(warm,alpha);
 }`;
 const pkPointV=`precision mediump float;attribute vec3 aPos;attribute vec4 aData;uniform vec2 uViewport,uOffset;uniform float uScale;varying vec4 vData;void main(){float w=1.-aPos.z/8.;gl_Position=vec4((aPos.xy*uScale+uOffset*w)*2./uViewport,-aPos.z*.09,w);gl_PointSize=aData.x*uScale/w;vData=aData;}`;
 const pkPointF=`precision mediump float;varying vec4 vData;void main(){vec2 raw=gl_PointCoord*2.-1.;vec2 q=raw;q.x*=vData.z;float radius=length(q);float g=exp(-radius*radius*5.8)*(1.-smoothstep(.45,1.,radius))*(1.-smoothstep(.54,1.,abs(raw.x)))*(1.-smoothstep(.73,1.,abs(raw.y)));vec3 c=mix(vec3(.99,.72,.37),vec3(.28,.80,.68),vData.w);c=mix(c,vec3(1.,.92,.75),pow(g,4.)*.25);gl_FragColor=vec4(c,g*vData.y);}`;
@@ -99,12 +156,20 @@ function pkCardTexture(gl,card,i){const cn=document.createElement('canvas');cn.w
 }
 function pkBackTexture(gl){const cn=document.createElement('canvas');cn.width=256;cn.height=358;const c=cn.getContext('2d'),g=c.createLinearGradient(0,0,256,358);g.addColorStop(0,'#739b83');g.addColorStop(.45,'#173e32');g.addColorStop(1,'#305f4c');c.fillStyle=g;c.fillRect(0,0,256,358);c.strokeStyle='#e6d49a';c.lineWidth=2;c.strokeRect(12,12,232,334);c.beginPath();c.arc(128,179,70,0,Math.PI*2);c.stroke();c.fillStyle='#e6d49a';c.textAlign='center';c.font='bold 68px serif';c.fillText('✦',128,202);c.font='bold 11px sans-serif';c.fillText('YUNXIANGPU · RECIPE CLUB',128,36);c.fillText('THE DAILY DRAW',128,333);const tex=pkTexture(gl);tex.upload(cn);return tex}
 function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false,depth:true})}catch{return null}if(!gl)return null;
- try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;
+ try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),glow=pkProgram(gl,pkSealGlowV,pkSealGlowF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),glowQuad=pkGrid(gl,1,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;
  const locations=new Map(),uni=(p,n)=>{let x=locations.get(p);if(!x){x=new Map();locations.set(p,x)}if(!x.has(n))x.set(n,gl.getUniformLocation(p,n));return x.get(n)},attr=(p,n)=>gl.getAttribLocation(p,n),u1=(p,n,v)=>gl.uniform1f(uni(p,n),v),u2=(p,n,v)=>gl.uniform2f(uni(p,n),...v),u3=(p,n,v)=>gl.uniform3f(uni(p,n),...v);
  function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
  function view(s,off){scale=s;offset=off}
  function begin(s,off){view(s,off);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
- function draw(kind,side,tex,o,geometry=grid){if(o.opacity===0)return;gl.useProgram(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,geometry.vb);const a=attr(mesh,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geometry.ib);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.t);gl.uniform1i(uni(mesh,'uMap'),0);u2(mesh,'uViewport',[w,h]);u2(mesh,'uOffset',offset);u2(mesh,'uRotate',o.rot||[0,0]);u3(mesh,'uMove',o.move||[0,0,0]);for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uTear:o.tear||0,uExit:o.exit||0,uSide:side,uKind:kind,uTime:o.time||0,uCardAspect:5/7,uCardThickness:PACK_CARD_THICKNESS,uHasMap:1,uFlash:o.flash||0,uOpacity:o.opacity??1}))u1(mesh,k,v);gl.drawElements(gl.TRIANGLES,geometry.n,gl.UNSIGNED_SHORT,0)}
+ function draw(kind,side,tex,o,geometry=grid){if(o.opacity===0)return;gl.useProgram(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,geometry.vb);const a=attr(mesh,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geometry.ib);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.t);gl.uniform1i(uni(mesh,'uMap'),0);u2(mesh,'uViewport',[w,h]);u2(mesh,'uOffset',offset);u2(mesh,'uRotate',o.rot||[0,0]);u3(mesh,'uMove',o.move||[0,0,0]);for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uTear:o.tear||0,uExit:o.exit||0,uSide:side,uKind:kind,uTime:o.time||0,uCardAspect:5/7,uCardThickness:PACK_CARD_THICKNESS,uHasMap:1,uFlash:o.flash||0,uLight:o.light?.power||0,uOpacity:o.opacity??1}))u1(mesh,k,v);gl.drawElements(gl.TRIANGLES,geometry.n,gl.UNSIGNED_SHORT,0)}
+ function sealLight(o){
+  const light=o.light;if(!light||light.power<.001)return;
+  gl.useProgram(glow);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);gl.disable(gl.BLEND);
+  gl.bindBuffer(gl.ARRAY_BUFFER,glowQuad.vb);const a=attr(glow,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glowQuad.ib);
+  u2(glow,'uViewport',[w,h]);u2(glow,'uOffset',offset);u2(glow,'uRotate',o.rot||[0,0]);u3(glow,'uMove',o.move||[0,0,0]);
+  for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uCenter:light.center,uWidth:light.width,uHeight:light.height,uSpread:light.spread,uPower:light.power,uTime:o.time||0}))u1(glow,k,v);
+  gl.drawElements(gl.TRIANGLES,glowQuad.n,gl.UNSIGNED_SHORT,0);gl.depthMask(true);gl.enable(gl.DEPTH_TEST);
+ }
  function pouch(o){
   const fading=o.opacity<1;if(fading){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
   draw(0,-1,packet,o);draw(0,1,packet,o);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o);draw(1,1,packet,o)}
@@ -112,8 +177,8 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
  }
  function card(i,o){draw(4,-1,back,o);draw(3,1,cardTextures[i]||blank,o);draw(5,1,blank,o,edge)}
  function lights(data){if(!data.length)return;gl.useProgram(points);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const a=attr(points,'aPos'),b=attr(points,'aData');gl.enableVertexAttribArray(a);gl.enableVertexAttribArray(b);gl.vertexAttribPointer(a,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(b,4,gl.FLOAT,false,28,12);u2(points,'uViewport',[w,h]);u2(points,'uOffset',offset);u1(points,'uScale',scale);gl.drawArrays(gl.POINTS,0,data.length/7);gl.disableVertexAttribArray(b);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
- function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);}
- canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,dispose,cardTextures,gl,packet};
+ function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,glowQuad.vb,glowQuad.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);gl.deleteProgram(glow);}
+ canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,sealLight,dispose,cardTextures,gl,packet};
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
 // Champagne highlights and a cool jade reflected haze; no opaque white cone or screen-wide flare.
@@ -168,7 +233,8 @@ export function mountPackScene(root,unit){
   const center={x:box.left+box.width/2,y:box.top+box.height/2},position=[(center.x-r.left-r.width/2)*d,(r.top+r.height/2-center.y)*d],s=box.height/PK_H*(1+.05*Math.sin(e*Math.PI));
   const idle=reduced?0:(1-rendered)*Math.sin(t*1.4),flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.83:rendered*.20;
   const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),rot:[-.05-idle*.035+e*.16,idle*.13+rendered*.10-e*.26],roll:idle*.035-rendered*.024+e*.10,move:[0,-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:t,flash,opacity:1};
-  engine.begin(s*d,position);const lighting=pkSealFX(o.tear,e,flash,o.move[1]);engine.lights(lighting.ambient);engine.pouch(o);engine.lights(lighting.spark);
+  o.light=packSealLight(o.tear);engine.begin(s*d,position);engine.sealLight(o);const lighting=pkSealFX(o.tear,e,flash,o.move[1]);engine.lights(lighting.ambient);engine.pouch(o);engine.lights(lighting.spark);
+  canvas.dataset.lightPower=o.light.power.toFixed(3);canvas.dataset.lightWidth=o.light.width.toFixed(3);
   if(first&&engine.packet.ready){first=false;unit.classList.add('has-webgl');canvas.classList.add('is-ready')}
   canvas.dataset.tear=rendered.toFixed(3);
   // Start the card while the real pouch still exists; the receiving scene continues its motion.
@@ -207,7 +273,8 @@ export function mountCardScene(root,stage,cards,handoff){
     const target={x:mobile?r.left+r.width/2:c.left+c.width/2,y:c.top+c.height/2,width:c.width},origin=handoff.origin,flight=packFirstFlight(t,origin,target),drop=flight.drop;
     const pouchScale=origin.scale*(1-.16*drop)*d,pouchOffset=off(origin.x,origin.y+drop*origin.scale*1.70),o={...handoff.pose,exit:pkMix(handoff.pose.exit,1,pkEase(t/.37)),roll:handoff.pose.roll+drop*.17,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.9};
     const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1]);
-    engine.begin(pouchScale,pouchOffset);engine.lights(lighting.ambient);
+    o.light=packSealLight(o.tear,1-pkEase((t-.08)/.74));canvas.dataset.lightPower=o.light.power.toFixed(3);
+    engine.begin(pouchScale,pouchOffset);engine.sealLight(o);engine.lights(lighting.ambient);
     engine.view(flight.width*d/PK_W,off(flight.x,flight.y));engine.card(i,{rot:[-.12*(1-ease),flight.turn],roll:-.09*(1-ease),move:[0,0,flight.z],time:t,opacity:1});
     engine.view(pouchScale,pouchOffset);engine.pouch(o);if(t<.56)engine.lights(lighting.spark.map((v,j)=>j%7===4?v*(1-pkEase(t/.56)):v));
    }else{

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
-import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight} from '../src/pack-scene.js';
+import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
  const original=JSON.stringify(recipes),cards=drawRecipePack(recipes,5,[],()=>.4);
@@ -30,3 +30,9 @@ test('card artwork never invokes native dragging or selection; tap and keyboard 
  fire('pointerdown',point(0,0));fire('pointercancel',point(24,90));assert.equal(fire('click',{detail:0}).defaultPrevented,false);assert.equal(opened,2);
 });
 test('first card starts inside pouch, lifts through the seam and lands exactly on its slot',()=>{const o={x:200,y:420,mouthY:286,width:211,scale:100},target={x:120,y:360,width:250};const start=packFirstFlight(0,o,target),rise=packFirstFlight(.24,o,target),mid=packFirstFlight(.5,o,target),end=packFirstFlight(1,o,target);assert.equal(start.x,o.x);assert.ok(Math.abs(start.y-start.width*.7-o.mouthY)<1e-8);assert.ok(rise.y<start.y&&rise.fade===1);assert.ok(mid.y<start.y&&mid.turn<Math.PI);assert.equal(end.x,target.x);assert.equal(end.y,target.y);assert.equal(end.width,target.width);assert.equal(end.turn,0);assert.equal(end.fade,0);});
+test('tear aperture radiance and width increase continuously with the actual tear and decay on handoff',()=>{
+ const zero=packSealLight(0);assert.equal(zero.width,0);assert.equal(zero.power,0);
+ let last=zero;
+ for(let i=1;i<=100;i++){const next=packSealLight(i/100);assert.ok(next.width>last.width&&next.power>last.power&&next.height>last.height);assert.ok(Math.abs(next.center-next.width*.5+1.0075)<1e-9);last=next;}
+ assert.equal(last.power,1);assert.equal(last.width,2.015);assert.equal(packSealLight(1,0).power,0);assert.equal(packSealLight(.75,.5).power,packSealLight(.75).power*.5);assert.equal(packSealLight(NaN).power,0);
+});
