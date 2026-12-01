@@ -6,13 +6,17 @@
   <meta name="theme-color" content="#f5f6f4">
   <meta name="description" content="云享谱 Next · 配方记录、原料价格与烘焙成本工作台">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./public/brand/app-icon.webp" type="image/webp">
-  <link rel="apple-touch-icon" href="./public/brand/app-icon.webp">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="云享谱">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="icon" href="./public/brand/favicon.png" type="image/png" sizes="48x48">
+  <link rel="apple-touch-icon" sizes="180x180" href="./public/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="./src/styles.css">
+  <link rel="stylesheet" href="./src/motion.css">
   <title>云享谱 · 每一份热爱</title>
 </head>
 <body>
-  <div id="app" aria-live="off"></div>
+  <div id="app" aria-live="off" aria-busy="true"><div class="app-loading" role="status" aria-label="正在加载云享谱"><div class="loading-block short"></div><div class="loading-block hero"></div><div class="loading-block rows"></div></div></div>
   <div id="overlay"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <input id="importFile" type="file" accept=".json,application/json" hidden>

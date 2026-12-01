@@ -3,3 +3,8 @@ dist/
 .DS_Store
 *.log
 qa/
+
+# Retain original source artwork locally; ship compressed WebP and standard PWA icons.
+public/covers/RecipeCover*.jpg
+public/brand/app-icon.png
+public/brand/yunzai.png

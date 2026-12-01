@@ -1,0 +1,57 @@
+/* Stable shell, composited motion, and loading states. */
+html{scroll-behavior:auto}
+.page,.overlay-backdrop,.dialog{animation:none}
+.nav-item,.icon-btn,.btn,.chip,.favorite-mini,.stepper button,.card-main,.row-main,.stat-card{transition:background-color .16s,color .16s,box-shadow .18s,transform .16s cubic-bezier(.2,.8,.3,1)}
+.btn:active:not(:disabled),.icon-btn:active,.chip:active,.favorite-mini:active,.stepper button:active,.stat-card:active{transform:scale(.96)}
+.nav-item:active{transform:scale(.96)}
+[data-number],#timerDisplay{font-variant-numeric:tabular-nums}
+.image-pending::after,.loading-block::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,#ffffffa0 48%,transparent 70%);transform:translateX(-110%);animation:loading-sweep 1.5s ease-in-out infinite;pointer-events:none;z-index:1}
+.image-pending img{opacity:0}
+.image-failed::before{content:'配方图片暂不可用';font-size:12px;color:#627b6b;text-align:center;padding:12px}
+.recipe-cover .cover-category,.detail-cat,.cover-reference{z-index:2}
+.cover-reference{position:absolute;right:8px;bottom:8px;background:#fffdf1e8;color:#485448;padding:4px 7px;border-radius:9px;font-size:10px;font-weight:600}
+@keyframes loading-sweep{to{transform:translateX(110%)}}
+.app-loading{max-width:900px;margin:0 auto;padding:28px 18px;display:grid;gap:20px}
+.loading-block{position:relative;overflow:hidden;background:#e5ebe5;border-radius:22px}
+.loading-block.short{height:26px;width:45%}.loading-block.hero{height:220px}.loading-block.rows{height:100px}
+.featured-strip.featured-marquee{display:block;scroll-snap-type:none;overscroll-behavior-x:contain;scrollbar-width:none}
+.marquee-track{display:flex;gap:12px;width:max-content;padding-bottom:3px}
+.marquee-group{display:flex;gap:12px;align-items:stretch}
+.marquee-group .recipe-card{width:clamp(148px,43vw,196px);flex:none;scroll-snap-align:none}
+.marquee-copy{user-select:none}
+.cook-journey{max-width:780px;margin:auto;padding:2px 0 25px}
+.cook-sticky{position:sticky;top:-20px;z-index:4;background:#f6f8f5f2;backdrop-filter:blur(14px);padding:14px 0 12px;margin-bottom:16px;border-bottom:1px solid #dce6de}
+.cook-sticky-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.cook-sticky-top strong{font-size:13px;color:#39866a;font-variant-numeric:tabular-nums}
+.cook-meter{height:7px;background:#dce9df;border-radius:20px;overflow:hidden}
+.cook-meter i{display:block;height:100%;background:#55aa89;border-radius:20px;transform-origin:left;transition:transform .3s cubic-bezier(.2,.8,.3,1)}
+.cook-intro{display:grid;gap:12px;padding:18px 18px 24px;background:#e3f0e7;border-radius:24px;margin-bottom:18px}
+.cook-intro h2{font-size:25px;line-height:1.25;margin:0;letter-spacing:-.045em}.cook-intro p{font-size:13px;color:#52675b;line-height:1.65;margin:0}
+.cook-intro .cook-timer{margin:0;width:100%;background:#fff;padding:12px;border-radius:17px}
+.cook-intro .timer-quick{margin:0}
+.cook-steps{display:grid;gap:14px}
+.cook-step{background:white;border:1px solid #e2e8e2;border-radius:25px;padding:22px 20px;min-height:210px;display:flex;flex-direction:column;align-items:flex-start;gap:16px;scroll-margin-top:90px;transition:border-color .2s,background-color .2s}
+.cook-step.current{border-color:#82c6ae;box-shadow:0 8px 24px #427b5210}
+.cook-step.done{background:#f0f7f1;border-color:#b2d9c5}
+.cook-step-top{display:flex;align-items:center;justify-content:space-between;width:100%}
+.cook-step-number{font-size:36px;font-weight:720;color:#458d72;letter-spacing:-.06em;line-height:1}
+.cook-step h3{font-size:clamp(18px,4.8vw,26px);line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-weight:650;flex:1}
+.cook-step .btn{align-self:flex-end}
+.cook-status{font-size:12px;color:#517663;font-weight:600}
+.cook-finish-note{font-size:13px;color:#63786a;text-align:center;padding:22px 5px 6px}
+.milestone-wrap{display:flex;justify-content:center;align-items:center;min-height:330px;padding:14px 0 24px}
+.milestone-card{position:relative;isolation:isolate;overflow:hidden;width:100%;max-width:460px;background:linear-gradient(145deg,#e4f4e9,#fff9eb 68%,#f7e8ef);border:1px solid #fff;border-radius:30px;padding:25px;box-shadow:0 15px 42px #456e4820}
+.milestone-card::after{content:'';position:absolute;inset:-50%;background:linear-gradient(110deg,transparent 42%,#fff9 50%,transparent 58%);transform:translateX(-110%);pointer-events:none;z-index:3}
+.milestone-card.celebrate::after{animation:achievement-sweep .8s .25s ease-out both}
+@keyframes achievement-sweep{to{transform:translateX(110%)}}
+.milestone-mark{width:53px;height:53px;display:grid;place-items:center;background:#4e9f80;color:white;border-radius:18px;box-shadow:0 7px 17px #37866d3b;margin-bottom:17px}
+.milestone-card h1{font-size:30px;letter-spacing:-.05em;line-height:1.2;margin:8px 0}
+.milestone-card p{font-size:14px;line-height:1.7;color:#4b6054;margin:8px 0 18px}
+.milestone-recipe{display:flex;align-items:center;gap:12px;background:#ffffffb5;border-radius:19px;padding:10px}
+.milestone-recipe .recipe-cover{width:70px;height:70px;border-radius:14px;flex:none}
+.milestone-recipe .cover-category,.milestone-recipe .cover-reference{display:none}
+.milestone-recipe strong{display:block;line-height:1.4;overflow-wrap:anywhere}.milestone-recipe small{display:block;color:#65766d;font-size:12px;margin-top:5px}
+.milestone-history{margin-top:18px}.milestone-history .recipe-row{padding:12px}.milestone-history .row-description{overflow:hidden}
+@media(min-width:900px){.marquee-group .recipe-card{width:clamp(170px,16vw,210px)}.cook-sticky{top:-23px}.cook-step{min-height:230px;padding:28px}.cook-intro{padding:24px}}
+@media(max-width:360px){.cook-step{padding:17px}.milestone-card{padding:19px}}
+@media(prefers-reduced-motion:reduce){.image-pending::after,.loading-block::after,.milestone-card.celebrate::after{animation:none!important}.cook-meter i{transition:none!important}}
