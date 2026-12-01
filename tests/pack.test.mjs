@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
-import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight} from '../src/pack-scene.js';
+import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packPouchAttitude,packGuideBounds} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
  const original=JSON.stringify(recipes),cards=drawRecipePack(recipes,5,[],()=>.4);
@@ -35,4 +35,9 @@ test('tear aperture radiance and width increase continuously with the actual tea
  let last=zero;
  for(let i=1;i<=100;i++){const next=packSealLight(i/100);assert.ok(next.width>last.width&&next.power>last.power&&next.height>last.height);assert.ok(Math.abs(next.center-next.width*.5+1.0075)<1e-9);last=next;}
  assert.equal(last.power,1);assert.equal(last.width,2.015);assert.equal(packSealLight(1,0).power,0);assert.equal(packSealLight(.75,.5).power,packSealLight(.75).power*.5);assert.equal(packSealLight(NaN).power,0);
+});
+test('sealed pouch has a stable attitude and the projected guide is inset on phone and desktop',()=>{
+ assert.deepEqual(packPouchAttitude(0),{rot:[-.035,0],roll:0});
+ assert.ok(Math.abs(packPouchAttitude(.6).rot[1])<.10);
+ for(const width of [174,212,236,250]){const h=width*1160/768,g=packGuideBounds(width,h);assert.ok(g.left>=width*.085&&g.right>=width*.085);assert.ok(g.left<width*.17&&g.right<width*.17);assert.ok(Math.abs(g.dy)<h*.025);assert.ok(Math.abs(g.tilt)<3);}
 });

@@ -2,7 +2,21 @@
 // No network library or CSS perspective is required. The fallback remains accessible.
 const pkClamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const pkEase=v=>{v=pkClamp(v);return v*v*(3-2*v)};
-const PK_SEAL=.119,PK_W=2.12,PK_H=3.20;
+const PK_SEAL=.119,PK_W=2.12,PK_H=3.20,PK_REST_PITCH=-.035;
+// No autonomous yaw or roll: the sealed pouch stays still and only the torn foil moves.
+export function packPouchAttitude(opening=0){
+ const e=pkClamp(opening);
+ return {rot:[PK_REST_PITCH+e*.10,e?-.14*e:0],roll:e*.065};
+}
+// Project the resting front lip from the same pouch geometry, then inset the guide.
+// The slider retains its full generous hit target; only its visual hint is constrained.
+export function packGuideBounds(width,height){
+ const s=height/PK_H,pitch=PK_REST_PITCH,c=Math.cos(pitch),sin=Math.sin(pitch);
+ const project=u=>{const edge=Math.pow(Math.max(0,Math.sin(Math.PI*u)),.58),x=(u-.5)*PK_W,y=(.5-PK_SEAL)*PK_H+Math.sin(u*19+PK_SEAL*11)*.018*edge,z=.022+(Math.sin(u*32+PK_SEAL*12)*.015+Math.sin(u*17-PK_SEAL*25)*.012)*edge;
+  const yy=y*c-z*sin,zz=y*sin+z*c+.02,w=1-zz/8;return {x:width/2+x*s/w,y:height/2-yy*s/w};};
+ const a=project(.108),b=project(.892);
+ return {left:Math.max(width*.085,a.x),right:Math.max(width*.085,width-b.x),dy:(a.y+b.y)*.5-height*PK_SEAL,tilt:Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI};
+}
 // Arc-length preserving centreline: the released strip curls around the tear front.
 // Its tangent agrees with the uncut foil at s=0, and its tip travels to the right.
 export function packSealPose(u,p){
@@ -111,38 +125,69 @@ void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=textu
  if(uKind>2.5&&uKind<4.5){float grazing=1.-abs(dot(n,eye));float sweep=vUV.x*.76+vUV.y*.42-(uTime*1.46-.23);float foil=exp(-sweep*sweep*130.)*grazing;vec3 sheen=mix(vec3(.43,.85,.74),vec3(.86,.75,.95),vUV.x);color=tex.rgb*(.91+.10*diffuse)+sheen*foil*.14+vec3(.94,.88,.74)*spec*.045;}
  gl_FragColor=vec4(color,uOpacity);
 }`;
-// A small analytic volume, anchored to the actual 3D mouth and rendered behind the pouch.
-// The soft aperture contour, scattering and narrow ray variations are evaluated per pixel.
+// Integrate a soft, advecting 3D density field along the actual camera ray.
+// Shade only a padded projected bounding region, never an opaque cone/flat textured sheet.
 const pkSealGlowV=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 attribute vec2 aUV;
 uniform vec2 uViewport,uOffset,uRotate;
 uniform vec3 uMove;
 uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread;
-varying vec2 vGlowUV;
-vec3 glowRot(vec3 p){float cx=cos(uRotate.x),sx=sin(uRotate.x),cy=cos(uRotate.y),sy=sin(uRotate.y),cz=cos(uRoll),sz=sin(uRoll);p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy);return vec3(p.x*cz-p.y*sz,p.x*sz+p.y*cz,p.z);}
-void main(){float y=aUV.y;float w=uWidth+uSpread*(.18+1.8*y);vec3 p=glowRot(vec3(uCenter+(aUV.x-.5)*w,1.185+y*uHeight,-.13-y*.18))+uMove;
- float z=1.-p.z/8.;gl_Position=vec4((p.xy*uScale+uOffset*z)*2./uViewport,-p.z*.09,z);vGlowUV=aUV;
+void main(){
+ // Generous bounds include the volume's outer falloff, even as the seal moves.
+ vec2 p=vec2(uCenter+(aUV.x-.5)*(uWidth+uSpread*3.7+1.0),1.185+mix(-.50,uHeight*1.38+.55,aUV.y))+uMove.xy;
+ gl_Position=vec4((p*uScale+uOffset)*2./uViewport,0.,1.);
 }`;
 const pkSealGlowF=`
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
-uniform float uPower,uTime,uWidth;
-varying vec2 vGlowUV;
+#endif
+uniform vec2 uViewport,uOffset,uRotate;
+uniform vec3 uMove;
+uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread,uPower,uTime;
+vec3 unrotate(vec3 p){
+ float cz=cos(uRoll),sz=sin(uRoll),cy=cos(uRotate.y),sy=sin(uRotate.y),cx=cos(uRotate.x),sx=sin(uRotate.x);
+ p=vec3(p.x*cz+p.y*sz,-p.x*sz+p.y*cz,p.z);
+ p=vec3(p.x*cy-p.z*sy,p.y,p.x*sy+p.z*cy);
+ return vec3(p.x,p.y*cx+p.z*sx,-p.y*sx+p.z*cx);
+}
 void main(){
- float y=vGlowUV.y,x=vGlowUV.x*2.-1.;
- float side=1.-smoothstep(.56,1.,abs(x));
- float top=1.-smoothstep(.45,1.,y);
- float base=exp(-y*5.8)*pow(side,.65);
- float veil=exp(-x*x*3.4-y*2.8)*side*top;
- // Gentle discontinuities in the scattering resemble uneven light passing between the foil lips.
- float rays=.60+.22*cos(x*19.+y*3.2+sin(uTime*.80)*.6)+.12*cos(x*39.-y*2.7+uTime*.35);
- float shafts=pow(max(0.,rays),2.)*exp(-y*2.3)*side*top;
- float fade=smoothstep(0.,.018,y)*top;
- float alpha=uPower*fade*(base*.52+veil*.26+shafts*.25);
- alpha=min(alpha,.82);
- if(alpha<.003)discard;
- vec3 warm=mix(vec3(.98,.64,.24),vec3(1.,.94,.70),exp(-y*5.3)*.83);
- gl_FragColor=vec4(warm,alpha);
+ vec2 ray=(gl_FragCoord.xy-uViewport*.5-uOffset)/uScale;
+ float optical=0.,warmth=0.;
+ // Twelve fixed depth samples: true camera-ray integration with an upward-moving density field.
+ for(int i=0;i<12;i++){
+  float z=1.18-float(i)*.215;
+  vec3 p=unrotate(vec3(ray*(1.-z/8.),z)-uMove);
+  float h=(p.y-1.185)/max(.30,uHeight),rise=max(h,0.);
+  float fade=smoothstep(-.10,.055,h)*(1.-smoothstep(.27,1.10,h));
+  float halfWidth=uWidth*.5+.055+uSpread*(.14+.93*rise);
+  float thickness=.16+uSpread*.26+rise*.40;
+  float advect=p.y*5.8-uTime*2.35;
+  float curl=sin(advect+sin(p.z*4.7+p.x*2.1)*1.30);
+  float drift=.07*rise*curl+.055*rise*sin(advect*.58+p.z*3.2);
+  float x=(p.x-uCenter-drift)/max(halfWidth,.09),d=(p.z+.12+rise*.12)/thickness;
+  float envelope=exp(-x*x*2.15-d*d*2.45)*(1.-smoothstep(.86,1.32,abs(x)))*(1.-smoothstep(.9,1.4,abs(d)));
+  // Irregular, moving pockets of light curl upward at different depths/rates.
+  float flow=.50+.24*sin(p.x*8.4+p.z*5.0+curl*1.9+advect*.55)+.18*sin(p.z*8.1-p.x*4.0+advect*1.27);
+  float soft=pow(clamp(flow,0.,1.),1.65);
+  // A few coherent luminous wisps survive depth integration; their curved crests advect upward.
+  float phase=11.7*(p.x-uCenter)+p.z*2.1+1.65*sin(p.y*3.5-uTime*1.9+p.z*1.4);
+  float wisps=pow(.5+.5*sin(phase),3.2)*(.62+.38*sin(advect*.87+p.x*2.));
+  float density=envelope*fade*exp(-rise*1.60)*(.19+.58*soft+1.06*wisps);
+  optical+=density*.215;warmth+=density*.215*exp(-rise*5.4);
+ }
+ float alpha=1.-exp(-optical*uPower*3.65);
+ alpha=min(alpha,.88);
+ if(alpha<.002)discard;
+ float core=clamp(warmth/max(optical,.0001),0.,1.);
+ vec3 color=mix(vec3(.91,.69,.34),vec3(1.,.956,.77),core);
+ gl_FragColor=vec4(color,alpha);
 }`;
 const pkPointV=`precision mediump float;attribute vec3 aPos;attribute vec4 aData;uniform vec2 uViewport,uOffset;uniform float uScale;varying vec4 vData;void main(){float w=1.-aPos.z/8.;gl_Position=vec4((aPos.xy*uScale+uOffset*w)*2./uViewport,-aPos.z*.09,w);gl_PointSize=aData.x*uScale/w;vData=aData;}`;
 const pkPointF=`precision mediump float;varying vec4 vData;void main(){vec2 raw=gl_PointCoord*2.-1.;vec2 q=raw;q.x*=vData.z;float radius=length(q);float g=exp(-radius*radius*5.8)*(1.-smoothstep(.45,1.,radius))*(1.-smoothstep(.54,1.,abs(raw.x)))*(1.-smoothstep(.73,1.,abs(raw.y)));vec3 c=mix(vec3(.99,.72,.37),vec3(.28,.80,.68),vData.w);c=mix(c,vec3(1.,.92,.75),pow(g,4.)*.25);gl_FragColor=vec4(c,g*vData.y);}`;
@@ -182,24 +227,27 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
 // Champagne highlights and a cool jade reflected haze; no opaque white cone or screen-wide flare.
-function pkSealFX(p,t,flash=0,mouthY=0){
- const ambient=[],spark=[],add=(list,x,y,z,size,a,stretch,hue)=>{if(a>.005)list.push(x,y+mouthY,z,size,a,stretch,hue)};
+function pkSealFX(p,t,flash=0,mouthY=0,time=0,visibility=1){
+ const ambient=[],spark=[],add=(list,x,y,z,size,a,stretch,hue)=>{a*=visibility;if(a>.005)list.push(x,y+mouthY,z,size,a,stretch,hue)};
  const open=pkClamp(p),lip=1.22,front=-1.06+2.12*open,center=-1.06+open*1.06;
  if(open>0){
-  add(ambient,center,lip+.08,-.25,1.75+open*.8,.12+flash*.15,.68,.35);
-  add(spark,front,lip+.045,.40,.20,.40,1,0);
-  for(let i=0;i<16;i++){const u=i/15;if(u>open)break;add(spark,-1.04+2.08*u,lip+.012,.36,.20,.045+flash*.065,1,0);}
-  add(spark,center,lip+.012,.35,Math.max(.30,2.25*open),.12+flash*.14,.20,0);
+  // A restrained soft halo supports the integrated volume; the white core stays inside the mouth.
+  add(ambient,center,lip+.10,-.25,1.45+open*.78,(.055+flash*.09)*open,.70,.30);
+  add(spark,front,lip+.025,.28,.13,.23*open,1,0);
+  for(let i=0;i<24;i++){
+   const u=((i*37+9)%101)/101;if(u>open)continue;
+   const age=(time*(.41+(i%4)*.055)+((i*53)%103)/103)%1;
+   const drift=Math.sin(i*2.4+age*4.0)*(.065+age*.20)*open;
+   const x=-1.04+2.08*u+drift,y=lip+.03+age*(.36+.83*open),z=-.14+Math.sin(i*2.1+age*3.)*.22;
+   add(ambient,x,y,z,.017+(i%4)*.010,Math.sin(Math.PI*age)*open*(.13+(i%4)*.060),i%4===0?1.5:1,i%5===0?.62:.08);
+  }
  }
  if(flash>0&&t>0){
   const e=pkClamp(t);
-  add(ambient,0,lip+.57,-.32,3.5,flash*.65,1.25,.83);
-  add(ambient,0,lip+.96,-.38,2.95,flash*.42,1.9,.94);
-  add(ambient,0,lip+.11,-.26,2.45,flash*.46,.31,.26);
-  add(spark,0,lip+.025,.45,2.30,flash*.49,.20,.08);
-  add(spark,0,lip+.06,.47,.54,flash*.30,1,0);
-  for(let i=0;i<42;i++){const a=i*2.39996,q=((i*61)%97)/97,spread=.18+((i*37)%91)/70,z=(q-.5)*e*1.45,xx=Math.cos(a)*spread*e,yy=lip+(.15+Math.abs(Math.sin(a))*1.4)*e;
-   add(z<0?ambient:spark,xx,yy,z,.018+(i%4)*.012,flash*(.21+(i%4)*.11),i%7===0?2:1,i%4===0?.9:0);
+  add(ambient,center,lip+.27,-.32,2.9,flash*.22,1.1,.67);
+  add(spark,center,lip+.02,.39,Math.max(.3,2.05*open),flash*.20,.20,.08);
+  for(let i=0;i<30;i++){const a=i*2.39996,q=((i*61)%97)/97,spread=.16+((i*37)%91)/78,z=(q-.5)*e*1.2,xx=Math.cos(a)*spread*e,yy=lip+(.13+Math.abs(Math.sin(a))*1.13)*e;
+   add(z<0?ambient:spark,xx,yy,z,.017+(i%4)*.010,flash*(.16+(i%4)*.075),i%7===0?1.7:1,i%4===0?.75:.08);
   }
  }
  return {ambient,spark};
@@ -223,17 +271,19 @@ export function packFirstFlight(t,origin,target){
 export function mountPackScene(root,unit){
  const canvas=root.querySelector('.pack-sealed-webgl'),img=unit.querySelector('.pack-packet-body');if(!canvas?.getContext||!img)return null;
  const engine=pkCreate(canvas,img.src);if(!engine)return null;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- let prog=0,rendered=0,start=performance.now(),opened=0,openFrom=0,raf=0,callback=null,stopped=false,first=true,transferred=false;
+ let prog=0,rendered=0,start=performance.now(),opened=0,openFrom=0,raf=0,callback=null,stopped=false,first=true,transferred=false,guideSize='';
  const finish=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose()};
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(transferred)return;unit.classList.remove('has-webgl');canvas.hidden=true;finish();if(callback)callback()},{once:true});
  function frame(now){
   if(!canvas.isConnected){finish();return}
   const {r,d}=engine.resize(),box=unit.getBoundingClientRect(),t=(now-start)/1000,e=opened?pkClamp((now-opened)/820):0;
   rendered=reduced?prog:rendered+(prog-rendered)*.30;if(Math.abs(rendered-prog)<.0005)rendered=prog;
+  const size=box.width+'x'+box.height;
+  if(size!==guideSize){guideSize=size;const g=packGuideBounds(box.width,box.height);for(const [key,value] of Object.entries(g))unit.style.setProperty('--guide-'+key,value.toFixed(2)+(key==='tilt'?'deg':'px'));}
   const center={x:box.left+box.width/2,y:box.top+box.height/2},position=[(center.x-r.left-r.width/2)*d,(r.top+r.height/2-center.y)*d],s=box.height/PK_H*(1+.05*Math.sin(e*Math.PI));
-  const idle=reduced?0:(1-rendered)*Math.sin(t*1.4),flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.83:rendered*.20;
-  const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),rot:[-.05-idle*.035+e*.16,idle*.13+rendered*.10-e*.26],roll:idle*.035-rendered*.024+e*.10,move:[0,-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:t,flash,opacity:1};
-  o.light=packSealLight(o.tear);engine.begin(s*d,position);engine.sealLight(o);const lighting=pkSealFX(o.tear,e,flash,o.move[1]);engine.lights(lighting.ambient);engine.pouch(o);engine.lights(lighting.spark);
+  const flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.64:rendered*.16;
+  const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),...packPouchAttitude(e),move:[0,-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:reduced?0:t,flash,opacity:1};
+  o.light=packSealLight(o.tear);engine.begin(s*d,position);engine.sealLight(o);const lighting=pkSealFX(o.tear,e,flash,o.move[1],reduced?0:t);engine.lights(lighting.ambient);engine.pouch(o);engine.lights(lighting.spark);
   canvas.dataset.lightPower=o.light.power.toFixed(3);canvas.dataset.lightWidth=o.light.width.toFixed(3);
   if(first&&engine.packet.ready){first=false;unit.classList.add('has-webgl');canvas.classList.add('is-ready')}
   canvas.dataset.tear=rendered.toFixed(3);
@@ -272,7 +322,7 @@ export function mountCardScene(root,stage,cards,handoff){
    if(continuous){
     const target={x:mobile?r.left+r.width/2:c.left+c.width/2,y:c.top+c.height/2,width:c.width},origin=handoff.origin,flight=packFirstFlight(t,origin,target),drop=flight.drop;
     const pouchScale=origin.scale*(1-.16*drop)*d,pouchOffset=off(origin.x,origin.y+drop*origin.scale*1.70),o={...handoff.pose,exit:pkMix(handoff.pose.exit,1,pkEase(t/.37)),roll:handoff.pose.roll+drop*.17,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.9};
-    const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1]);
+    const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1],o.time,1-pkEase((t-.08)/.74));
     o.light=packSealLight(o.tear,1-pkEase((t-.08)/.74));canvas.dataset.lightPower=o.light.power.toFixed(3);
     engine.begin(pouchScale,pouchOffset);engine.sealLight(o);engine.lights(lighting.ambient);
     engine.view(flight.width*d/PK_W,off(flight.x,flight.y));engine.card(i,{rot:[-.12*(1-ease),flight.turn],roll:-.09*(1-ease),move:[0,0,flight.z],time:t,opacity:1});

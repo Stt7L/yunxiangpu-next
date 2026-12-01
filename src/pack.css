@@ -215,7 +215,10 @@
 /* Actual WebGL geometry and spatial lighting; the original artwork is a resilient fallback. */
 .pack-sealed-webgl,.pack-card-webgl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;display:block;opacity:0}
 .pack-sealed-webgl.is-ready,.is-webgl-deal .pack-card-webgl{opacity:1}
-.pack-sealed-webgl{inset:-30px 0;width:100%;height:calc(100% + 60px);z-index:3}
+/* The light volume and settling foil share a full-stage canvas, including the heading area. */
+.pack-sealed-webgl{inset:0;width:100%;height:100%;z-index:3}
+.pack-sealed-art{z-index:4}
+.pack-sealed .pack-tear-hint,.pack-sealed .pack-sealed-caption{position:relative;z-index:5}
 .pack-tear-unit.has-webgl .pack-packet,.pack-tear-unit.has-webgl .pack-torn-preview,.pack-tear-unit.has-webgl .pack-tear-glow{visibility:hidden}
 .pack-tear-unit.has-webgl{z-index:6}
 .pack-sealed-art:has(.has-webgl)::before,.pack-sealed-art:has(.has-webgl)::after{opacity:.35}
@@ -235,9 +238,9 @@
 .is-continuous-deal .pack-pagination,.is-continuous-deal .pack-gesture{animation:pack-copy-bridge .48s ease-out both}
 @keyframes pack-copy-bridge{from{opacity:.58;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
 /* The transparent cut guide belongs to the existing gesture track, not a draggable button. */
-.pack-tear-guide{position:absolute;display:flex;align-items:center;gap:5px;left:2.5%;right:2.5%;top:50%;transform:translateY(-50%);color:#193b31b8;pointer-events:none;opacity:.83;transition:opacity .18s ease;filter:drop-shadow(0 1px 1px #fff9)}
-.pack-tear-guide svg{flex:none;opacity:.85}
-.pack-tear-guide i{flex:1;height:0;border-top:1.5px dashed #244d41bb;filter:drop-shadow(0 1px 0 #fff9)}
+.pack-tear-guide{position:absolute;display:flex;align-items:center;gap:4px;left:var(--guide-left,10%);right:var(--guide-right,10%);top:calc(50% + var(--guide-dy,0px));transform:translateY(-50%) rotate(var(--guide-tilt,0deg));color:#193b319c;pointer-events:none;opacity:.81;transition:opacity .15s ease;filter:drop-shadow(0 1px 1px #fff8)}
+.pack-tear-guide svg{flex:none;width:17px;height:17px;opacity:.85}
+.pack-tear-guide i{flex:1;min-width:0;height:0;border-top:1.2px dashed #244d419c;filter:drop-shadow(0 1px 0 #fff8)}
 .pack-tear-track:not([aria-valuenow="0"]) .pack-tear-guide,.pack-tear-unit.is-tearing .pack-tear-guide,.pack-tear-unit.is-torn .pack-tear-guide,.pack-tear-track[aria-disabled="true"] .pack-tear-guide{opacity:0}
 .pack-tear-track:has(.pack-tear-guide)::after{animation:none;opacity:0}
 /* A slow, staggered holographic sweep remains visible when the cards are idle. */

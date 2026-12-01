@@ -1,4 +1,4 @@
-import { mountPackScene, mountCardScene } from './pack-scene.js?v=16';
+import { mountPackScene, mountCardScene } from './pack-scene.js?v=17';
 // Draw from the current shared catalogue, without mutating it.
 export function drawRecipePack(recipes,count=5,previous=[],random=Math.random){
  const unique=[...new Map(recipes.filter(r=>r&&typeof r.id==='string'&&r.id&&r.name).map(r=>[r.id,r])).values()];
