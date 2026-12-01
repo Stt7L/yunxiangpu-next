@@ -37,3 +37,33 @@ test('打包内容无联网依赖、CSS 断点、可访问性样式和独立存�
  assert.doesNotMatch(html,/<script[^>]*src=/);assert.doesNotMatch(html,/<link[^>]*href=.*\.css/);
  assert.match(html,/data:image\/webp;base64,/);assert.match(html,/@media\s*\(min-width:900px\)/);assert.match(html,/prefers-reduced-motion/);assert.match(html,/prefers-reduced-transparency/);assert.match(html,/safe-area-inset-bottom/);assert.match(html,/yunxiangpu\.next\.v1/);
 });
+
+test('无步骤配方可按份量备料，明确完成后记录自由制作里程碑',()=>{
+ const h=harness();h.run("openDetail(SEEDS.find(r=>!r.steps.length&&r.ingredients.length).id);actions['factor-plus']()");
+ assert.match(h.el('#overlay').innerHTML,/开始制作/);
+ h.run("actions.cook({dataset:{id:overlay.id}})");
+ const n=h.run('findRecipe(overlay.id).ingredients.length');
+ assert.match(h.el('#overlay').innerHTML,/自由制作 · 食材清单/);
+ assert.match(h.el('#overlay').innerHTML,/PREPARE · 1.5×/);
+ assert.equal((h.el('#overlay').innerHTML.match(/data-cook-index=/g)||[]).length,n);
+ for(let i=0;i<n;i++)h.run("actions['cook-next']()");
+ assert.equal(h.run('overlay.type'),'cook');assert.equal(h.run('state.milestones.length'),0);
+ assert.match(h.el('#overlay').innerHTML,/食材已备齐/);
+ h.run("actions['cook-next']()");
+ assert.equal(h.run('overlay.type'),'milestone');assert.equal(h.run('state.milestones[0].mode'),'ingredients');
+ assert.equal(h.run('state.milestones[0].stepCount'),0);assert.equal(h.run('state.milestones[0].ingredientCount'),n);
+ assert.match(h.el('#overlay').innerHTML,/项食材已备齐/);
+ assert.equal(h.run('parseBackup(backupState(state)).milestones[0].ingredientCount'),n);
+});
+test('云仔启动页和场景插画包含在离线预览，成本占比拥有色彩与百分比',()=>{
+ assert.match(html,/id="launch-screen"/);assert.match(html,/src="data:image\/webp;base64,/);
+ assert.doesNotMatch(html,/class="app-loading"/);
+ const h=harness();assert.match(h.el('#app').innerHTML,/mascot-hero/);
+ h.run("openPage('discover')");assert.match(h.el('#app').innerHTML,/mascot-explore/);
+ h.run("openDetail(SEEDS.find(r=>r.name==='椰蓉酱').id)");
+ assert.match(h.el('#overlay').innerHTML,/bar-dot/);assert.match(h.el('#overlay').innerHTML,/占已计价食材成本/);
+ const total=h.run('recipeCosts(findRecipe(overlay.id),state.prices,1).raw');
+ assert.ok(total>0);
+ const first=h.run('recipeCosts(findRecipe(overlay.id),state.prices,1).rows.sort((a,b)=>b.cost-a.cost)[0].cost/'+total+'*100');
+ assert.ok(h.el('#overlay').innerHTML.includes('width:'+first+'%'));
+});

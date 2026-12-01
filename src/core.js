@@ -131,7 +131,7 @@ export function normalizePrice(p){
   return {name,group:String(p.group||'自定义'),kind:p.kind==='piece'?'piece':'weight',unit,unitPrice:v,yuanPerKg:qty(p.yuanPerKg)??(unit==='千克(kg)'?v:unit==='克(g)'?v*1000:null),source:String(p.source||'自定义采购价格'),updatedAt:String(p.updatedAt||new Date().toISOString().slice(0,10)),origin:String(p.origin||''),spec:String(p.spec||'')};
 }
 function normalizeMilestones(value){
- return (Array.isArray(value)?value:[]).filter(x=>x&&typeof x.name==='string'&&typeof x.recipeId==='string'&&Number.isFinite(Date.parse(x.at))&&num(x.stepCount)>0).map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),name:x.name.slice(0,180),factor:Math.min(20,Math.max(.5,num(x.factor,1))),stepCount:Math.max(1,Math.floor(num(x.stepCount))),at:x.at})).slice(0,200)
+ return (Array.isArray(value)?value:[]).filter(x=>x&&typeof x.name==='string'&&typeof x.recipeId==='string'&&Number.isFinite(Date.parse(x.at))&&(x.mode==='ingredients'?num(x.ingredientCount)>0:num(x.stepCount)>0)).map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),name:x.name.slice(0,180),factor:Math.min(20,Math.max(.5,num(x.factor,1))),mode:x.mode==='ingredients'?'ingredients':'steps',stepCount:x.mode==='ingredients'?0:Math.max(1,Math.floor(num(x.stepCount))),ingredientCount:x.mode==='ingredients'?Math.max(1,Math.floor(num(x.ingredientCount))):0,at:x.at})).slice(0,200)
 }
 export function defaultState(){
   return {version:1,recipes:[],prices:clone([...PRICE_SEEDS,...REFERENCE_PRICE_ADDITIONS]),priceCatalogRevision:2,favorites:[],recent:[],shopping:[],plans:[],milestones:[],categories:[],priceHistory:[],profile:{name:''},draft:null};

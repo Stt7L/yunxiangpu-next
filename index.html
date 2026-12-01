@@ -13,10 +13,17 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./public/brand/apple-touch-icon.png?v=3">
   <link rel="stylesheet" href="./src/styles.css">
   <link rel="stylesheet" href="./src/motion.css">
+  <style>
+    #launch-screen{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:#fafaf9;color:#202321;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;transition:opacity .2s ease;pointer-events:none}
+    .launch-content{text-align:center;padding:24px;transform:translateY(-4vh)}.launch-content img{display:block;width:min(59vw,238px);height:auto;aspect-ratio:1.1;object-fit:contain;margin:0 auto 10px}.launch-content h1{font-size:31px;font-weight:750;letter-spacing:.05em;margin:0}.launch-content p{font-size:13px;letter-spacing:.12em;color:#6a7770;margin-top:9px}.launch-progress{display:block;width:56px;height:4px;border-radius:10px;background:#e7eae7;margin:26px auto 0;overflow:hidden}.launch-progress i{display:block;width:24px;height:100%;border-radius:10px;background:#78bca7;animation:launch-glide 1.15s ease-in-out infinite alternate}@keyframes launch-glide{from{transform:translateX(-8px)}to{transform:translateX(40px)}}#launch-screen.launch-ready{opacity:0;visibility:hidden;transition:opacity .2s ease,visibility 0s .2s}@media(prefers-reduced-motion:reduce){.launch-progress i{animation:none}#launch-screen{transition:none}}
+    .launch-retry{display:inline-block;margin-top:17px;font-size:12px;color:#52685d;text-decoration:underline;visibility:hidden;pointer-events:auto;animation:launch-retry 0s linear 12s forwards}@keyframes launch-retry{to{visibility:visible}}#launch-screen.launch-ready .launch-retry{display:none}
+  </style>
   <title>云享谱 · 每一份热爱</title>
 </head>
 <body>
-  <div id="app" aria-live="off" aria-busy="true"><div class="app-loading" role="status" aria-label="正在加载云享谱"><div class="loading-block short"></div><div class="loading-block hero"></div><div class="loading-block rows"></div></div></div>
+  <div id="launch-screen" role="status" aria-label="正在加载云享谱"><div class="launch-content"><img src="./public/brand/yunzai-launch.webp" alt="" width="512" height="460" fetchpriority="high"><h1>云享谱</h1><p>让每一顿，都有幸福的味道</p><span class="launch-progress" aria-hidden="true"><i></i></span><a class="launch-retry" href="">加载时间较长？重新打开</a></div></div>
+  <div id="app" aria-live="off" aria-busy="true"></div>
+  <noscript><style>#launch-screen{display:none}</style><p>请启用 JavaScript 使用云享谱。</p></noscript>
   <div id="overlay"></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <input id="importFile" type="file" accept=".json,application/json" hidden>
