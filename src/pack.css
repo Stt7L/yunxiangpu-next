@@ -209,3 +209,20 @@
  .pack-card,.pack-card-flip{transition:none!important}
  .pack-reveal .pack-card.is-revealed,.pack-reveal .pack-card.is-revealed .pack-card-flip,.pack-reveal .pack-card.is-revealed .pack-foil{animation:none!important}
 }
+/* Actual WebGL geometry and spatial lighting; the original artwork is a resilient fallback. */
+.pack-sealed-webgl,.pack-card-webgl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;display:block;opacity:0}
+.pack-sealed-webgl.is-ready,.is-webgl-deal .pack-card-webgl{opacity:1}
+.pack-sealed-webgl{inset:-30px 0;width:100%;height:calc(100% + 60px);z-index:3}
+.pack-tear-unit.has-webgl .pack-packet,.pack-tear-unit.has-webgl .pack-torn-preview,.pack-tear-unit.has-webgl .pack-tear-glow{visibility:hidden}
+.pack-tear-unit.has-webgl{z-index:6}
+.pack-sealed-art:has(.has-webgl)::before,.pack-sealed-art:has(.has-webgl)::after{opacity:.35}
+.pack-sealed-art:has(.has-webgl) .pack-stage-star{opacity:.24}
+.pack-sealed-art:has(.has-webgl) .pack-tear-track::after{opacity:0}
+.pack-card-webgl{z-index:8;inset:-15% 0;width:100%;height:130%}
+.pack-reveal.is-webgl-deal .pack-card.is-revealed,.pack-reveal.is-webgl-deal .pack-card.is-revealed .pack-card-flip{animation:none;transform:none}
+.pack-reveal.is-webgl-deal .pack-card.is-revealed .pack-foil{animation:pack-sweep .5s ease-out backwards}
+.pack-tear-track{height:66px}
+@media(prefers-reduced-motion:reduce){.pack-card-webgl{display:none}.pack-sealed-webgl{transition:none}}
+.pack-sealed .pack-stage-intro{z-index:7}.pack-sealed-art{padding-top:30px}.pack-tear-unit.is-tearing .pack-tear-track:focus-visible{outline:none}
+@media(max-height:730px) and (max-width:899px){.pack-sealed-art{padding-top:18px}}
+@media(min-height:760px){.pack-sealed-art{padding-top:46px}}

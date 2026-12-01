@@ -1,3 +1,4 @@
+import { mountPackScene, mountCardScene } from './pack-scene.js?v=12';
 // Draw from the current shared catalogue, without mutating it.
 export function drawRecipePack(recipes,count=5,previous=[],random=Math.random){
  const unique=[...new Map(recipes.filter(r=>r&&typeof r.id==='string'&&r.id&&r.name).map(r=>[r.id,r])).values()];
@@ -40,13 +41,14 @@ export function tearProgress(startX,currentX,width){
 export function bindPackTear(root,onComplete){
  const track=root.querySelector('.pack-tear-track'),unit=root.querySelector('.pack-tear-unit'),hint=root.querySelector('.pack-tear-hint');
  if(!track?.addEventListener||!unit)return;
+ const scene=mountPackScene(root,unit);
  let pointer=null,startX=0,width=track.getBoundingClientRect().width,progress=0,done=false,raf=0;
- const paint=()=>{raf=0;if(!unit.isConnected)return;unit.style.setProperty('--tear-progress',String(progress));unit.style.setProperty('--tear-pct',Math.round(progress*100)+'%');track.setAttribute('aria-valuenow',String(Math.round(progress*100)));track.setAttribute('aria-valuetext',Math.round(progress*100)+'% 已撕开')};
+ const paint=()=>{raf=0;if(!unit.isConnected)return;scene?.progress(progress);unit.style.setProperty('--tear-progress',String(progress));unit.style.setProperty('--tear-pct',Math.round(progress*100)+'%');track.setAttribute('aria-valuenow',String(Math.round(progress*100)));track.setAttribute('aria-valuetext',Math.round(progress*100)+'% 已撕开')};
  const update=(p)=>{progress=p;if(!raf)raf=requestAnimationFrame(paint)};
  const message=t=>{if(hint)hint.textContent=t};
  const reset=()=>{progress=0;if(raf){cancelAnimationFrame(raf);raf=0}unit.classList.remove('is-tearing');paint();message('沿着卡包封口，向右划到底')};
- const complete=()=>{if(done)return;done=true;progress=1;if(raf){cancelAnimationFrame(raf);raf=0}paint();unit.classList.remove('is-tearing');unit.classList.add('is-torn');track.setAttribute('aria-disabled','true');message('封口已打开 · 灵感即将揭晓');const launch=()=>{if(unit.isConnected)onComplete()};if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)launch();else setTimeout(launch,190)};
- track.addEventListener('pointerdown',e=>{if(done||pointer!==null||e.button!==0||track.getAttribute('aria-disabled')==='true')return;e.preventDefault();pointer=e.pointerId;startX=e.clientX;width=track.getBoundingClientRect().width;track.focus({preventScroll:true});unit.classList.add('is-tearing');message('继续向右划开封口');try{track.setPointerCapture(pointer)}catch{};update(0)});
+ const complete=()=>{if(done)return;done=true;progress=1;if(raf){cancelAnimationFrame(raf);raf=0}paint();unit.classList.remove('is-tearing');unit.classList.add('is-torn');track.setAttribute('aria-disabled','true');message('封口已打开 · 灵感即将揭晓');const launch=()=>{if(unit.isConnected)onComplete()};if(scene)scene.open(launch);else if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)launch();else setTimeout(launch,460)};
+ track.addEventListener('pointerdown',e=>{if(done||pointer!==null||e.button!==0||track.getAttribute('aria-disabled')==='true')return;e.preventDefault();pointer=e.pointerId;startX=e.clientX;width=track.getBoundingClientRect().width;unit.classList.add('is-tearing');message('继续向右划开封口');try{track.setPointerCapture(pointer)}catch{};update(0)});
  track.addEventListener('pointermove',e=>{if(done||e.pointerId!==pointer)return;update(tearProgress(startX,e.clientX,width))});
  track.addEventListener('pointerup',e=>{if(e.pointerId!==pointer||done)return;progress=tearProgress(startX,e.clientX,width);const p=pointer;pointer=null;try{if(track.hasPointerCapture(p))track.releasePointerCapture(p)}catch{};if(progress>=.9)complete();else reset()});
  const cancel=e=>{if(e.pointerId!==pointer)return;pointer=null;if(!done)reset()};
@@ -60,7 +62,7 @@ export function playPackReveal(root,onFinish){
  if(!stage?.addEventListener||!rail?.addEventListener){onFinish?.();return}
  const cards=[...rail.querySelectorAll('.pack-card')],pips=[...stage.querySelectorAll('.pack-reveal-pip')],count=stage.querySelector('.pack-reveal-count'),heading=stage.querySelector('.pack-stage-intro h3'),desc=stage.querySelector('.pack-stage-intro p'),draw=root.querySelector('.pack-draw-btn');
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- rail.classList.add('is-dealing');
+ rail.classList.add('is-dealing');const scene=mountCardScene(root,stage,cards);if(scene){stage.classList.add('is-webgl-deal');stage.querySelector('.pack-opening-art')?.remove();stage.querySelector('.pack-burst')?.remove()}
  function show(i){const card=cards[i];if(!card||!stage.isConnected)return;
   // On desktop a card travels from the pack to its slot. On narrow screens, move the rail to the next card.
   const r=rail.getBoundingClientRect(),c=card.getBoundingClientRect(),mobile=rail.scrollWidth>rail.clientWidth+2;
@@ -70,7 +72,7 @@ export function playPackReveal(root,onFinish){
   if(count)count.textContent=String(i+1).padStart(2,'0')+' / '+String(cards.length).padStart(2,'0');
   pips[i]?.classList.add('is-revealed');
  }
- function finish(){if(!stage.isConnected)return;stage.classList.remove('pack-reveal');rail.classList.remove('is-dealing');for(const card of cards){card.disabled=false;card.removeAttribute('aria-hidden')}
+ function finish(){scene?.dispose();if(!stage.isConnected)return;stage.classList.remove('pack-reveal');rail.classList.remove('is-dealing');for(const card of cards){card.disabled=false;card.removeAttribute('aria-hidden')}
   stage.querySelector('.pack-burst')?.remove();stage.querySelector('.pack-opening-art')?.remove();const footerTitle=root.querySelector('.pack-footer-copy strong');if(footerTitle)footerTitle.textContent='灵感收藏时刻';
   if(heading)heading.textContent='今日灵感，已为你揭晓。';if(desc)desc.textContent='每一张都是新的可能。轻触卡片，探索食谱。';
   if(draw){draw.disabled=false;const label=draw.querySelector('span');if(label)label.textContent='再开一包'}
@@ -78,6 +80,6 @@ export function playPackReveal(root,onFinish){
  }
  if(reduced){cards.forEach((_,i)=>show(i));if(rail.scrollWidth>rail.clientWidth+2)rail.scrollTo({left:0,behavior:'auto'});finish();return}
  let i=0;
- function next(){if(!stage.isConnected)return;if(i<cards.length){show(i++);setTimeout(next,630)}else finish()}
- setTimeout(next,650);setTimeout(()=>{if(stage.isConnected){stage.querySelector('.pack-burst')?.remove();stage.querySelector('.pack-opening-art')?.remove()}},1230);
+ function next(){if(!stage.isConnected){scene?.dispose();return}if(i<cards.length){const index=i++;if(scene){const c=cards[index],r=rail.getBoundingClientRect(),b=c.getBoundingClientRect();if(rail.scrollWidth>rail.clientWidth+2)rail.scrollTo({left:rail.scrollLeft+b.left-r.left-(r.width-c.offsetWidth)/2,behavior:'smooth'});scene.deal(index,()=>{if(!stage.isConnected)return;show(index);setTimeout(next,125)})}else{show(index);setTimeout(next,630)}}else finish()}
+ setTimeout(next,scene?110:650);setTimeout(()=>{if(stage.isConnected){stage.querySelector('.pack-burst')?.remove();stage.querySelector('.pack-opening-art')?.remove()}},1230);
 }
