@@ -41,10 +41,10 @@ export function bindPackTear(root,onComplete){
  const track=root.querySelector('.pack-tear-track'),unit=root.querySelector('.pack-tear-unit'),hint=root.querySelector('.pack-tear-hint');
  if(!track?.addEventListener||!unit)return;
  let pointer=null,startX=0,width=track.getBoundingClientRect().width,progress=0,done=false,raf=0;
- const paint=()=>{raf=0;if(!unit.isConnected)return;unit.style.setProperty('--tear-progress',String(progress));unit.style.setProperty('--tear-pct',Math.round(progress*100)+'%');unit.style.setProperty('--tear-handle-x',Math.round(Math.max(0,width-46)*progress)+'px');track.setAttribute('aria-valuenow',String(Math.round(progress*100)));track.setAttribute('aria-valuetext',Math.round(progress*100)+'% 已撕开')};
+ const paint=()=>{raf=0;if(!unit.isConnected)return;unit.style.setProperty('--tear-progress',String(progress));unit.style.setProperty('--tear-pct',Math.round(progress*100)+'%');track.setAttribute('aria-valuenow',String(Math.round(progress*100)));track.setAttribute('aria-valuetext',Math.round(progress*100)+'% 已撕开')};
  const update=(p)=>{progress=p;if(!raf)raf=requestAnimationFrame(paint)};
  const message=t=>{if(hint)hint.textContent=t};
- const reset=()=>{progress=0;if(raf){cancelAnimationFrame(raf);raf=0}unit.classList.remove('is-tearing');paint();message('按住金色封口，向右划到底')};
+ const reset=()=>{progress=0;if(raf){cancelAnimationFrame(raf);raf=0}unit.classList.remove('is-tearing');paint();message('沿着卡包封口，向右划到底')};
  const complete=()=>{if(done)return;done=true;progress=1;if(raf){cancelAnimationFrame(raf);raf=0}paint();unit.classList.remove('is-tearing');unit.classList.add('is-torn');track.setAttribute('aria-disabled','true');message('封口已打开 · 灵感即将揭晓');const launch=()=>{if(unit.isConnected)onComplete()};if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)launch();else setTimeout(launch,190)};
  track.addEventListener('pointerdown',e=>{if(done||pointer!==null||e.button!==0||track.getAttribute('aria-disabled')==='true')return;e.preventDefault();pointer=e.pointerId;startX=e.clientX;width=track.getBoundingClientRect().width;track.focus({preventScroll:true});unit.classList.add('is-tearing');message('继续向右划开封口');try{track.setPointerCapture(pointer)}catch{};update(0)});
  track.addEventListener('pointermove',e=>{if(done||e.pointerId!==pointer)return;update(tearProgress(startX,e.clientX,width))});

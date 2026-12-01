@@ -105,8 +105,8 @@ test('在线登录可选自动登录和查看密码',()=>{
  const e=h.el('#authPassword');e.type='password';h.run("actions['toggle-password']({setAttribute(){},innerHTML:''})");assert.equal(e.type,'text');h.run("actions['toggle-password']({setAttribute(){},innerHTML:''})");assert.equal(e.type,'password');
 });
 test('灵感卡包必须完成封口手势才抽取，再开一包重新封装',()=>{
- const h=harness();assert.match(h.el('#app').innerHTML,/data-action="pack-open"/);
- h.run("actions['pack-open']()");assert.match(h.el('#overlay').innerHTML,/role="slider"/);assert.match(h.el('#overlay').innerHTML,/向右划到底/);assert.doesNotMatch(h.el('#overlay').innerHTML,/data-action="pack-draw"/);assert.equal(h.run('packDeckIds.length'),0);
+ const h=harness();assert.match(h.el('#app').innerHTML,/data-action="pack-open"/);assert.match(h.el('#app').innerHTML,/pack-home-mascot/);
+ h.run("actions['pack-open']()");assert.match(h.el('#overlay').innerHTML,/role="slider"/);assert.match(h.el('#overlay').innerHTML,/pack-packet-body/);assert.doesNotMatch(h.el('#overlay').innerHTML,/pack-tear-handle|pack-tear-end|pack-tear-guideline/);assert.match(h.el('#overlay').innerHTML,/向右划到底/);assert.doesNotMatch(h.el('#overlay').innerHTML,/data-action="pack-draw"/);assert.equal(h.run('packDeckIds.length'),0);
  h.run("actions['pack-tear']()");const first=JSON.parse(h.run('JSON.stringify(packDeckIds)'));
  assert.equal(first.length,5);assert.equal(new Set(first).size,5);
  assert.equal((h.el('#overlay').innerHTML.match(/data-action="pack-detail"/g)||[]).length,5);
