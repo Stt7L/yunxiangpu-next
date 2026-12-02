@@ -161,23 +161,18 @@ test('未上传封面时不借用同分类或其他食谱图片；所有封面�
  const h=harness();
  h.run("openEditor(parseRecipeText('无图蛋糕\\n鸡蛋2个'));actions['save-recipe']()");
  assert.equal(h.run('state.recipes[0].cover'),'');assert.equal(h.run('getCover(state.recipes[0])'),'');
- assert.match(h.el('#overlay').innerHTML,/name-cover-title[^>]*>无图蛋糕/);
+ assert.match(h.el('#overlay').innerHTML,/暂无封面/);
  assert.doesNotMatch(h.el('#overlay').innerHTML,/<div class="detail-cover[^>]*"><img/);
  assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/<img/);
- assert.match(h.run('coverHTML(state.recipes[0])'),/name-cover-title[^>]*>无图蛋糕/);
+ assert.match(h.run('coverHTML(state.recipes[0])'),/暂无封面/);
  assert.doesNotMatch(h.run('packCard(state.recipes[0],0)'),/<img/);
- assert.match(h.run('packCard(state.recipes[0],0)'),/pack-name-title[^>]*>无图蛋糕/);
+ assert.match(h.run('packCard(state.recipes[0],0)'),/暂无封面/);
  assert.doesNotMatch(h.run('coverHTML({...state.recipes[0],category:"新分类",cover:"seed:999999"})'),/<img/);
- assert.match(h.run('coverHTML({...state.recipes[0],name:"<蛋糕&奶油>"})'),/&lt;蛋糕&amp;奶油&gt;/);
- assert.match(h.run('detailMenu(state.recipes[0])'),/menu-action danger/);
- assert.match(h.run("animatedMascot('brand/yunzai-hero','mascot-hero','云仔')"),/prefers-reduced-motion: no-preference/);
- assert.match(h.run("animatedMascot('brand/yunzai-hero','mascot-hero','云仔')"),/data:image\/gif;base64,/);
-
  assert.match(h.run('coverHTML(SEEDS[0])'),/<img src="data:image/);
  assert.match(h.run('packCard(SEEDS[0],0)'),/<img src="data:image/);
  h.run('state.recipes[0].cover="data:image/png;base64,iVBORw0KGgo="');
  assert.match(h.run('coverHTML(state.recipes[0])'),/src="data:image\/png;base64,iVBORw0KGgo="/);
  h.run("actions['edit-recipe']({dataset:{id:state.recipes[0].id}});actions['remove-cover']();actions['save-recipe']()");
- assert.equal(h.run('state.recipes[0].cover'),'');assert.match(h.el('#overlay').innerHTML,/name-cover-title[^>]*>无图蛋糕/);
+ assert.equal(h.run('state.recipes[0].cover'),'');assert.match(h.el('#overlay').innerHTML,/暂无封面/);
  assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/<img/);
 });

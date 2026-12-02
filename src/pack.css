@@ -74,10 +74,7 @@
 .pack-card-front{background:var(--card-base);transform:rotateY(0deg)}
 .pack-card-image{display:block;position:absolute;inset:0 0 14%;overflow:hidden;background:linear-gradient(135deg,var(--card-base),#718779)}
 .pack-card-image img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-drag:none}.pack-card-image img[hidden]{display:none}
-.pack-card-placeholder{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:13px;height:100%;padding:32px 16px 45px;text-align:center;color:#f9f1db;background:radial-gradient(ellipse at 42% 25%,#ffffff30,transparent 70%),linear-gradient(135deg,var(--card-base),#607a68)}
-.pack-name-kicker{font-size:8px;font-weight:700;letter-spacing:.1em;opacity:.78}
-.pack-name-title{font-size:clamp(18px,4.9vw,28px);line-height:1.28;font-weight:800;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
-.pack-card-placeholder:after{content:"";width:32px;height:1px;background:currentColor;opacity:.5}
+.pack-card-placeholder{display:grid;height:100%;place-items:center;color:#e2e9d3}
 .pack-card-gradient{position:absolute;inset:0;background:linear-gradient(180deg,#10181375 0%,transparent 28%,transparent 42%,#0c151266 56%,var(--card-base) 82%,#101a18 100%);pointer-events:none}
 .pack-card-top{position:absolute;top:9px;left:9px;right:9px;display:flex;justify-content:space-between;align-items:flex-start;gap:5px;z-index:2}
 .pack-card-category,.pack-card-num{display:inline-flex;align-items:center;justify-content:center;border:1px solid #fff4dc50;border-radius:999px;background:#14231da6;color:#fff8e7;min-height:25px;padding:4px 9px;font-size:10px;font-weight:700;backdrop-filter:blur(4px)}

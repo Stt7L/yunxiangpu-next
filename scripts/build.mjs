@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
 const dir=path.join(root,'dist');fs.mkdirSync(dir,{recursive:true});
-const assetMap={};for(const sub of ['covers','brand'])for(const f of fs.readdirSync(path.join(root,'public',sub))){const ext=path.extname(f).toLowerCase();if(!['.png','.jpg','.jpeg','.webp','.gif'].includes(ext))continue;const key=sub+'/'+f.replace(/\.[^.]+$/,'');if(assetMap[key]&&ext!=='.webp')continue;assetMap[key]='./public/'+sub+'/'+f;}
+const assetMap={};for(const sub of ['covers','brand'])for(const f of fs.readdirSync(path.join(root,'public',sub))){const ext=path.extname(f).toLowerCase();if(!['.png','.jpg','.jpeg','.webp'].includes(ext))continue;const key=sub+'/'+f.replace(/\.[^.]+$/,'');if(assetMap[key]&&ext!=='.webp')continue;assetMap[key]='./public/'+sub+'/'+f;}
 fs.writeFileSync(path.join(root,'src/assets.js'),'export const ASSETS = '+JSON.stringify(assetMap)+';\n');
 const dataMap={};for(const [k,v] of Object.entries(assetMap)){const ext=path.extname(v).slice(1).replace('jpg','jpeg');dataMap[k]='data:image/'+ext+';base64,'+fs.readFileSync(path.join(root,v)).toString('base64');}
 const strip=s=>s.replace(/^import\s+[^;]+;\s*/gm,'').replace(/\bexport\s+(?=(?:const|(?:async\s+)?function|class|let)\b)/g,'');
