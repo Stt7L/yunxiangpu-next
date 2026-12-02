@@ -102,7 +102,7 @@ test('价格库内置 14 类使用不同图标；荣誉收藏可重温徽章',()
  h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/登录 \/ 注册/);assert.match(h.el('#app').innerHTML,/热爱收藏家/);assert.doesNotMatch(h.el('#app').innerHTML,/>NEXT</);
  assert.equal((h.el('#app').innerHTML.match(/data-action="edit-profile"/g)||[]).length,1);assert.match(h.el('#app').innerHTML,/<span class="profile-avatar"/);h.run("actions['edit-profile']()");assert.match(h.el('#overlay').innerHTML,/编辑个人资料/);h.run("closeOverlay(false)");
  h.run("openDetail(SEEDS.find(r=>r.steps.length).id);actions.cook({dataset:{id:overlay.id}});for(let i=0;i<30&&overlay.type==='cook';i++)actions['cook-next']()");
- assert.match(h.el('#overlay').innerHTML,/award-orbit-bloom/);assert.match(h.el('#overlay').innerHTML,/award-orbit-halo/);assert.match(h.el('#overlay').innerHTML,/award-orbit-rim/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-orbit-path/);assert.match(h.el('#overlay').innerHTML,/award-medal/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-gold/);
+ assert.match(h.el('#overlay').innerHTML,/award-orbit-bloom/);assert.match(h.el('#overlay').innerHTML,/award-orbit-halo/);assert.match(h.el('#overlay').innerHTML,/award-orbit-rim/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-orbit-path/);assert.match(h.el('#overlay').innerHTML,/award-medal/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-gold/);assert.match(h.el('#overlay').innerHTML,/--award-art:url/);
  h.run("closeOverlay(false);openPage('me');actions['milestone-all']()");assert.match(h.el('#overlay').innerHTML,/荣誉收藏/);assert.match(h.el('#overlay').innerHTML,/milestone-entry/);
  h.run("actions['milestone-view']({dataset:{id:state.milestones[0].id}})");assert.match(h.el('#overlay').innerHTML,/返回荣誉收藏/);
  h.run("closeOverlay(false);actions['auth-open']()");assert.match(h.el('#overlay').innerHTML,/独立 HTML 支持访客模式/);
@@ -146,11 +146,12 @@ test('在线登录可选自动登录和查看密码',()=>{
 test('灵感卡包必须完成封口手势才抽取，再开一包重新封装',()=>{
  const h=harness();assert.match(h.el('#app').innerHTML,/data-action="pack-open"/);assert.match(h.el('#app').innerHTML,/pack-home-mascot/);
  h.run("actions['pack-open']()");assert.match(h.el('#overlay').innerHTML,/role="slider"/);assert.match(h.el('#overlay').innerHTML,/pack-packet-body/);assert.match(h.el('#overlay').innerHTML,/pack-tear-guide/);assert.doesNotMatch(h.el('#overlay').innerHTML,/pack-tear-handle|pack-tear-end|pack-tear-guideline/);assert.match(h.el('#overlay').innerHTML,/向右划到底/);assert.doesNotMatch(h.el('#overlay').innerHTML,/data-action="pack-draw"/);assert.equal(h.run('packDeckIds.length'),0);
+ assert.match(h.el('#overlay').innerHTML,/--pack-stage-art:url/);assert.match(h.el('#overlay').innerHTML,/--pack-stage-art-mobile:url/);assert.doesNotMatch(h.el('#overlay').innerHTML,/pack-stage-kicker|pack-stage-star|pack-sealed-caption|pack-footer-copy|pack-sealed-ticket|THE DAILY DRAW · VOL/);
  h.run("actions['pack-tear']()");const first=JSON.parse(h.run('JSON.stringify(packDeckIds)'));
  assert.equal(first.length,5);assert.equal(new Set(first).size,5);
  assert.equal((h.el('#overlay').innerHTML.match(/data-action="pack-detail"/g)||[]).length,5);
  assert.equal((h.el('#overlay').innerHTML.match(/class="pack-card-image"/g)||[]).length,5);
- assert.match(h.el('#overlay').innerHTML,/pack-burst/);assert.match(h.el('#overlay').innerHTML,/pack-reveal-count/);
+ assert.match(h.el('#overlay').innerHTML,/pack-burst/);assert.match(h.el('#overlay').innerHTML,/pack-reveal-count/);assert.doesNotMatch(h.el('#overlay').innerHTML,/pack-card-overline|pack-stage-kicker|pack-gesture|pack-footer-copy/);
  h.run("actions['pack-detail']({dataset:{id:packDeckIds[0]}})");assert.equal(h.run('overlay.type'),'detail');assert.equal(h.run('overlay.fromPack'),true);
  h.run("actions.close()");assert.equal(h.run('overlay.type'),'pack');assert.equal(h.run('overlay.returnCard'),first[0]);assert.deepEqual(JSON.parse(h.run('JSON.stringify(packDeckIds)')),first);
  h.run("actions['pack-again']()");assert.match(h.el('#overlay').innerHTML,/pack-tear-track/);assert.deepEqual(JSON.parse(h.run('JSON.stringify(packDeckIds)')),first);
@@ -195,6 +196,7 @@ test('未上传封面时不借用同分类或其他食谱图片；所有封面�
  assert.doesNotMatch(h.el('#overlay').innerHTML,/<div class="detail-cover[^>]*"><img/);
  assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/<img/);
  assert.match(h.run('coverHTML(state.recipes[0])'),/name-cover-title[^>]*><span class="recipe-title-main">无图蛋糕/);
+ assert.match(h.run('coverHTML(state.recipes[0])'),/--cover-art:url/);assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/name-cover-brand|name-cover-rule/);
  assert.doesNotMatch(h.run('packCard(state.recipes[0],0)'),/<img/);
  assert.match(h.run('packCard(state.recipes[0],0)'),/pack-name-title[^>]*><span class="recipe-title-main">无图蛋糕/);
  assert.doesNotMatch(h.run('coverHTML({...state.recipes[0],category:"新分类",cover:"seed:999999"})'),/<img/);
@@ -208,7 +210,7 @@ test('未上传封面时不借用同分类或其他食谱图片；所有封面�
  assert.match(h.run('coverNameSize("非常非常非常非常非常非常非常非常非常非常非常长的食谱名称")'),/name-size-xl/);
  const wrapped=JSON.parse(h.run('JSON.stringify(pkTitleLines({measureText:s=>({width:Array.from(s).length})},"特制香草海盐焦糖奶油芝士夹心面包",6,2))'));
  assert.equal(wrapped.length,2);assert.ok(wrapped.every(s=>Array.from(s).length<=6));assert.ok(wrapped[1].endsWith('…'));
- assert.match(h.run('packCard({...state.recipes[0],name:'+JSON.stringify(long)+'},0)'),/pack-name-card/);
+ assert.match(h.run('packCard({...state.recipes[0],name:'+JSON.stringify(long)+'},0)'),/pack-name-card/);assert.match(h.run('packCard({...state.recipes[0],name:'+JSON.stringify(long)+'},0)'),/data-name-art=/);
 
 
  assert.match(h.run('coverHTML(SEEDS[0])'),/<img src="data:image/);

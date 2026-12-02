@@ -1,4 +1,4 @@
-import { mountPackScene, mountCardScene, packDragAttitude } from './pack-scene.js?v=28';
+import { mountPackScene, mountCardScene, packDragAttitude } from './pack-scene.js?v=30';
 // Draw from the current shared catalogue, without mutating it.
 export function drawRecipePack(recipes,count=5,previous=[],random=Math.random){
  const unique=[...new Map(recipes.filter(r=>r&&typeof r.id==='string'&&r.id&&r.name).map(r=>[r.id,r])).values()];
@@ -103,8 +103,8 @@ export function playPackReveal(root,onFinish,handoff){
   pips[i]?.classList.add('is-revealed');
  }
  function finish(){scene?.dispose();if(!stage.isConnected)return;stage.classList.remove('pack-reveal');rail.classList.remove('is-dealing');for(const card of cards){card.disabled=false;card.removeAttribute('aria-hidden')}
-  stage.querySelector('.pack-burst')?.remove();stage.querySelector('.pack-opening-art')?.remove();const footerTitle=root.querySelector('.pack-footer-copy strong');if(footerTitle)footerTitle.textContent='灵感收藏时刻';
-  if(heading)heading.textContent='今日灵感，已为你揭晓。';if(desc)desc.textContent='每一张都是新的可能。轻触卡片，探索食谱。';
+  stage.querySelector('.pack-burst')?.remove();stage.querySelector('.pack-opening-art')?.remove();
+  if(heading)heading.textContent='今日灵感';if(desc)desc.textContent='选择卡片查看食谱';
   if(draw){draw.disabled=false;const label=draw.querySelector('span');if(label)label.textContent='再开一包'}
   onFinish?.();
  }

@@ -115,8 +115,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Award: a standalone, ceremonial card, not a modal window. */
 .award-overlay{align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 20px max(20px,env(safe-area-inset-bottom,0px));background:rgba(8,8,10,.46);backdrop-filter:blur(10px) saturate(.85);-webkit-backdrop-filter:blur(10px) saturate(.85)}
 .award-card{position:relative;isolation:isolate;outline:none;width:min(100%,410px);max-height:94dvh;overflow:auto;text-align:center;border-radius:30px;padding:25px 23px 21px;background:radial-gradient(ellipse at 50% 0%,#514135 0%,#262320 36%,#171719 79%);border:1px solid #c9ac722f;box-shadow:0 28px 80px #07070980,inset 0 1px 0 #ffffff19;color:#fff}
-.award-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;background:repeating-radial-gradient(ellipse at 118% -18%,transparent 0 13px,#d8ba741d 14px,transparent 15px 23px),repeating-radial-gradient(ellipse at -22% 116%,transparent 0 17px,#b39a6516 18px,transparent 19px 30px),repeating-linear-gradient(133deg,#e8d09a08 0 1px,transparent 1px 6px);opacity:.86}
-.award-card::after{content:"";position:absolute;inset:-2px;pointer-events:none;z-index:-1;background:repeating-linear-gradient(114deg,transparent 0 5px,#ffdc9b0c 5px 6px,transparent 6px 10px),linear-gradient(114deg,transparent 15%,#b7862b12 29%,#dcb45a3b 43%,#ffe9b277 48%,#d8ac4542 53%,#94671610 62%,transparent 78%);-webkit-mask-image:linear-gradient(114deg,transparent 13%,#000 48%,transparent 78%);mask-image:linear-gradient(114deg,transparent 13%,#000 48%,transparent 78%);mix-blend-mode:screen;transform:translate3d(-118%,0,0);animation:award-foil-reflection 8.6s .35s ease-in-out infinite;will-change:transform;opacity:.76}
+.award-card::after{content:"";position:absolute;inset:-2px;pointer-events:none;z-index:-1;background:linear-gradient(116deg,transparent 16%,#b7862b0c 29%,#d4ae4c20 40%,#ffe8b54a 47%,#f9d99444 50%,#dbad4521 57%,transparent 78%);mix-blend-mode:screen;transform:translate3d(-118%,0,0);animation:award-foil-reflection 8.6s .35s ease-in-out infinite;will-change:transform;opacity:.8}
 @keyframes award-foil-reflection{0%,10%{transform:translate3d(-118%,0,0)}64%,100%{transform:translate3d(118%,0,0)}}
 .award-line{height:1px;width:85%;margin:0 auto;background:linear-gradient(90deg,transparent,#d5b97e9a,transparent)}
 .award-line.bottom{margin-top:17px;opacity:.45}
@@ -173,7 +172,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(min-width:600px) and (max-width:759px){.home-top-grid{grid-template-columns:minmax(0,1fr)}.hero-card{min-height:258px;grid-template-columns:minmax(0,54%) minmax(0,46%)}.hero-copy{padding:25px 0 24px 26px}.hero-copy h2{font-size:36px}.hero-art img.mascot-hero{width:105%;right:3%}.stats-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.stats-grid .stat-card{padding:12px 11px;gap:3px}.stats-grid .stat-card small{line-height:1.4}.stats-grid .stat-card strong{font-size:26px}}
 
 /* Original enamel achievement badge, with a soft travelling pool of warm light. */
-.award-card{background:radial-gradient(ellipse at var(--award-light-x,68%) var(--award-light-y,8%),#bb904d32 0%,transparent 51%),radial-gradient(ellipse at 50% -16%,#433721 0%,#28251e 32%,transparent 68%),linear-gradient(151deg,#181817,#22201a 46%,#111111 96%);border-color:#c6ac7445;padding-top:23px;box-shadow:0 28px 80px #07070980,0 0 28px #b3954730,inset 0 1px 0 #ffffff19}
+.award-card{background-color:#121211;background-image:radial-gradient(ellipse at var(--award-light-x,68%) var(--award-light-y,8%),#d7b06522 0%,transparent 51%),linear-gradient(180deg,#0001 0%,#0000 45%,#0003 100%),var(--award-art,none);background-position:center;background-size:cover;border-color:#c6ac7445;padding-top:23px;box-shadow:0 28px 80px #07070980,0 0 28px #b3954730,inset 0 1px 0 #ffffff19}
 .award-emblem{width:156px;height:156px;margin:16px auto 9px}
 .award-medal{object-fit:contain;width:100%;height:100%;filter:drop-shadow(0 10px 19px #0007);z-index:2}
 .award-orbit{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:5}
@@ -350,14 +349,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(min-width:900px){.home-intro h1.home-greeting-title{font-size:clamp(38px,4.1vw,54px)}.home-intro h1.home-greeting-title .home-warm-line{margin-top:8px}}
 /* Editorial name covers — a softly lit paper surface, not a substitute food photo. */
 .recipe-cover,.detail-cover{container-type:inline-size}
-.cover-art.name-cover{--paper-top:#edf7ec;--paper-base:#dceee2;--paper-edge:#c4dfd1;color:#294d3f;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px 10px 24px;background:radial-gradient(ellipse at 14% 3%,#ffffffd9 0%,#ffffff50 35%,transparent 75%),linear-gradient(145deg,var(--paper-top) 0%,var(--paper-base) 56%,var(--paper-edge) 100%);overflow:hidden}
-.tone-gold .cover-art.name-cover{--paper-top:#fcf5e5;--paper-base:#f1e6cf;--paper-edge:#dfcaa5;color:#70502e}
-.tone-pink .cover-art.name-cover{--paper-top:#fbf1ee;--paper-base:#f1ded8;--paper-edge:#e5c8c3;color:#754b4e}
-.tone-soft .cover-art.name-cover{--paper-top:#eef4ef;--paper-base:#e0e9e1;--paper-edge:#cbd9d0;color:#40564b}
-.name-cover::before{content:"";position:absolute;inset:8px;border:1px solid #ffffff8c;box-shadow:inset 0 0 0 1px #243d2a0a;border-radius:12px;pointer-events:none}
+.cover-art.name-cover{color:#294d3f;background-color:#dcebe4;background-image:var(--cover-art,none);background-size:cover;background-position:center bottom;background-blend-mode:multiply;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px 10px 24px;overflow:hidden}
+.tone-gold .cover-art.name-cover{background-color:#fff3e0;color:#70502e}
+.tone-pink .cover-art.name-cover{background-color:#f7e2e5;color:#754b4e}
+.tone-soft .cover-art.name-cover{background-color:#e3ebe5;color:#40564b}
 /* Cropped, embossed plate motif gives the paper a tactile surface and depth.
    It stays behind the live title and never obscures the controls. */
-.recipe-card .name-cover::after,.detail-cover .name-cover::after{content:"";position:absolute;width:83%;aspect-ratio:1;border-radius:50%;right:-27%;bottom:-65%;pointer-events:none;background:radial-gradient(circle at 34% 24%,#ffffff42 0%,#ffffff0a 58%,#243d2a06 100%);border:1px solid #ffffffa6;box-shadow:0 0 0 7px #fff3,0 0 0 8px #243d2a10,0 0 0 16px #ffffff1c,0 0 0 17px #243d2a0b,0 10px 26px #2c3d2410,inset 2px 3px 10px #ffffff60,inset -2px -3px 8px #243d2a09}
 .name-cover-inner{position:relative;z-index:1;min-width:0;max-width:100%;width:100%;display:flex;flex-direction:column;align-items:center;gap:4px}
 .name-cover-brand{font-size:7px;font-weight:650;letter-spacing:.12em;opacity:.72;white-space:nowrap}
 .name-cover-title{display:block;width:100%;max-width:100%;font-size:clamp(16px,4.3vw,27px);font-size:clamp(16px,13cqi,31px);font-weight:770;line-height:1.19;letter-spacing:-.025em}
@@ -400,7 +397,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .recipe-card .name-cover-shell .name-size-xl .recipe-title-main:not(:last-child){-webkit-line-clamp:3}
 @container(max-width:180px){.recipe-card .name-cover-shell .name-cover{padding:53px 8px 4px}.recipe-card .name-cover-shell .name-cover-inner{gap:0}}
 @container(max-width:155px){.recipe-card .name-cover-shell .name-size-xl .name-cover-title{font-size:clamp(10px,7.5cqi,13px)}}
-@container(min-width:215px){.recipe-card .name-cover-shell .name-cover{padding:49px 14px 13px}.recipe-card .name-cover-shell .name-size-regular .name-cover-brand{display:block;font-size:8px;letter-spacing:.16em;opacity:.65;margin-bottom:4px}.recipe-card .name-cover-shell .name-size-regular .name-cover-rule{display:block;width:25px;margin-top:7px}}
+@container(min-width:215px){.recipe-card .name-cover-shell .name-cover{padding:49px 14px 13px}}
 @media(min-width:900px){.recipe-card .cover-category{top:21px;left:11px}}
 
 .recipe-card-body{flex:1;display:flex;flex-direction:column}
