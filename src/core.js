@@ -99,31 +99,92 @@ export function recipeCosts(recipe,prices,factor=1){
   const perUnit=units?total/units:null;const selling=qty(recipe.sellingPrice);
   return {rows,missing,raw,loss,packaging,total,units,perUnit,complete:missing.length===0&&rows.length>0,margin:perUnit!==null&&selling>0?(selling-perUnit)/selling*100:null,profit:perUnit!==null&&selling!==null?selling-perUnit:null};
 }
+// Recipe text accepts ordinary baking shorthand as well as headed or numbered lists.
+// A quantity range is kept as a range, not silently rounded to a guessed amount.
+const IMPORT_NUMBER=String.raw`(?:\d+(?:\.\d+)?(?:\s*[/⁄]\s*\d+)?|[½¼¾])`;
+const IMPORT_RANGE_SEP=String.raw`[-–—−~～至到]`;
+const IMPORT_AMOUNT=IMPORT_NUMBER+String.raw`(?:\s*${IMPORT_RANGE_SEP}\s*${IMPORT_NUMBER})?`;
+const IMPORT_UNIT=String.raw`千克\(kg\)|毫升\(ml\)|克\(g\)|升\(l\)|千克|公斤|公克|毫升|毫克|茶匙|汤匙|大勺|小勺|kg|ml|mg|克|升|g|l|斤|两|个|只|枚|勺|滴|片|块|根|包|袋|盒|瓶|颗|杯|份|撮`;
+const importSuffix=new RegExp(String.raw`^(.+?)[\s:：=]*(${IMPORT_AMOUNT})\s*(${IMPORT_UNIT})?\s*(?:[（(][^()（）]*[)）])?$`,'i');
+const importRepeatedRange=new RegExp(String.raw`^(.+?)[\s:：=]*(${IMPORT_NUMBER})\s*(${IMPORT_UNIT})\s*${IMPORT_RANGE_SEP}\s*(${IMPORT_NUMBER})\s*(${IMPORT_UNIT})?\s*$`,'i');
+const importPrefix=new RegExp(String.raw`^(${IMPORT_AMOUNT})\s*(${IMPORT_UNIT})\s*(.+)$`,'i');
+const importRangeRe=new RegExp(String.raw`^(${IMPORT_NUMBER})\s*${IMPORT_RANGE_SEP}\s*(${IMPORT_NUMBER})$`);
+const importNormalize=s=>String(s??'').normalize('NFKC').replace(/⁄/g,'/');
+const importKnownNames=new Set([...PRICE_SEEDS.map(p=>p.name),...Object.keys(ALL_PRICE_ALIASES)].map(norm));
+const importTimeOrTemp=/(?:\d+(?:\.\d+)?\s*(?:℃|°(?:[CF])?|摄氏度|华氏度|度|分钟|小时|秒钟|秒|mins?\b|hrs?\b|h\b|s\b)|^(?:上下火|上火|下火|烤箱预热|预热烤箱))/i;
+const importActionLead=/^(?:将|把|再加入|加入|倒入|放入|放进|放到|放烤箱|放冰箱|放冷藏|放凉|放冷却|搅拌|混合|混匀|拌匀|翻拌|打发|打散|打至|打匀|筛入|过筛|过滤|烘烤|烤制|烤至|烤箱|入炉|进炉|预热|准备|冷藏|冷冻|静置|醒发|发酵|加热|煮沸|煮至|取出|拿出|出炉|脱模|装入|盖上|切成|切碎|揉匀|揉成|按压|倒出|刷上|涂抹|(?:煮|烤|蒸|炸|炒|焖|炖|煎)(?=\s*\d|至|到|熟|一下)|继续|然后|接着|最后|先将|先把|先加入|至表面)/;
+const importActionBody=/(?:搅拌均匀|混合均匀|打发至|烤至|打散|拌匀|混匀|搅匀|搅拌|打发|倒入|放入|放进|放烤箱|拿出来|取出来|出炉|冷却|脱模|静置|发酵|冷藏|冷冻|融化|过筛|呈现|变成)/;
+function importSimpleName(name){return name.length>0&&name.length<=60&&/[\p{L}]/u.test(name)&&!/[，,、。！？!?；;：:\n]/.test(name)&&!importActionLead.test(name)&&!/[-–—−~～]$|[0-9]\s*[至到]$/.test(name)}
+export function quantityRange(value){
+ const m=importNormalize(value).trim().match(importRangeRe);if(!m)return null;
+ const min=qty(m[1]),max=qty(m[2]);return min!==null&&max!==null&&min<=max?[min,max]:null;
+}
+export function formatIngredientAmount(amount,unit,factor=1){
+ const range=quantityRange(amount),q=qty(amount),suffix=unit?' '+unit:'';
+ if(range)return range.map(v=>displayQty(v*factor)).join('–')+suffix;
+ if(q!==null)return displayQty(q*factor)+suffix;
+ return amount?String(amount)+(unit&&unit!=='适量'?suffix:''):String(unit||'');
+}
+function importIngredientLine(raw,group='食材'){
+ const line=importNormalize(raw).trim();
+ if(importTimeOrTemp.test(line)||importActionLead.test(line))return null;
+ let n='',a='',u='',m=line.match(importSuffix),rev=line.match(importPrefix),repeated=line.match(importRepeatedRange);
+ // A leading quantity with an explicit unit has priority over a name ending in a digit.
+ if(repeated){n=repeated[1];a=repeated[2]+'-'+repeated[4];u=repeated[3];if(repeated[5]&&unitName(u)!==unitName(repeated[5]))return null}
+ else if(rev){a=rev[1];u=rev[2];n=rev[3]}else if(m){n=m[1];a=m[2];u=m[3]||'克(g)'}
+ else if((m=line.match(/^(.+?)\s*(?:适量|少许)$/))||(m=line.match(/^(?:适量|少许)\s*(.+)$/))){n=m[1];u='适量'}else return null;
+ n=n.trim().replace(/[\s:：=]+$/,'');a=a.trim().replace(/\s+/g,'').replace(/⁄/g,'/');
+ const range=quantityRange(a);if(range)a=a.replace(/[-–—−~～至到]/,'-');
+ if(!importSimpleName(n)||a&&qty(a)===null&&!range)return null;
+ return {...freshIngredient(),name:n,amount:a,unit:unitName(u),group};
+}
+const importSection=/^(?:[【\[]\s*)?(食材(?:清单|列表)?|原料(?:清单|列表)?|材料(?:清单|列表)?|配料(?:表)?|配方|用料|制作(?:过程|步骤|方法)?|做法|步骤|烹饪(?:步骤)?|操作(?:步骤)?|备注|小贴士|提示|注意事项|温馨提示|tips?)\s*(?:[】\]])?(?:\s*[:：]\s*(.*))?$/i;
+const importNumbered=/^(?:(?:步骤\s*)?\d+(?:[、)）]|[.．](?!\d))|第[一二三四五六七八九十\d]+步[:：]?|[①②③④⑤⑥⑦⑧⑨⑩])\s*/;
 export function parseRecipeText(text){
-  const lines=String(text||'').replace(/\r/g,'').split('\n').map(l=>l.trim().replace(/^[\s•·*\-—]+/,'')).filter(Boolean);
-  const result=freshRecipe();result.ingredients=[];let title='',mode='auto',group='食材',notes=[],steps=[];
-  const units='千克|公斤|公克|毫升|kg|ml|克|升|g|l|个|只|枚|勺|滴|片|块|根|包|袋|盒|瓶|颗|茶匙|汤匙|杯';
-  const re1=new RegExp('^(.+?)[\\s:：,，]*(\\d+(?:\\.\\d+)?(?:/\\d+)?)\\s*('+units+')\\s*(?:[（(].*?[)）])?$','i');
-  const re2=new RegExp('^(\\d+(?:\\.\\d+)?(?:/\\d+)?)\\s*('+units+')\\s+(.+)$','i');
-  for(const line of lines){
-    if(/^(?:[【\[])?(?:食材|原料|材料|配料|配方|用料)(?:清单)?[】\]:：\s]*$/i.test(line)){mode='ingredients';group='食材';continue}
-    if(/^(?:[【\[])?(?:制作(?:过程|步骤|方法)?|做法|步骤|烹饪|操作)[】\]:：\s]*$/i.test(line)){mode='steps';continue}
-    if(/^(?:备注|小贴士|提示)[:：]?/.test(line)){mode='notes';notes.push(line.replace(/^(?:备注|小贴士|提示)[:：]?/,'').trim());continue}
-    if(/https?:\/\//.test(line)){result.source=line.match(/https?:\/\/[^\s]+/)?.[0]||'';continue}
-    let m=line.match(re1), rev=line.match(re2);
-    if(mode!=='steps'&&mode!=='notes'&&(m||rev||/^.+?\s*(适量|少许)$/.test(line))){
-      let n,a,u;if(m){[,,a,u]=m;n=m[1]}else if(rev){a=rev[1];u=rev[2];n=rev[3]}else{n=line.replace(/\s*(适量|少许)$/,'');a='';u='适量'}
-      n=n.replace(/^[0-9]+[.、]\s*/,'').trim();if(n){result.ingredients.push({...freshIngredient(),name:n,amount:a,unit:unitName(u),group});continue}
-    }
-    if(mode==='steps'||/^(?:\d+[.、）)]|第[一二三四五六七八九十\d]+步|[①②③④⑤⑥⑦⑧⑨⑩])/.test(line)){mode='steps';steps.push(line.replace(/^(?:\d+[.、）)]|第[一二三四五六七八九十\d]+步[:：]?|[①②③④⑤⑥⑦⑧⑨⑩])\s*/,''));continue}
-    if(!title&&mode==='auto'){title=line.replace(/^食谱(?:名|名称)?[:：]\s*/,'').slice(0,120);continue}
-    if(mode==='steps')steps.push(line);else notes.push(line);
+ const lines=String(text||'').replace(/\r/g,'').split('\n').map(l=>l.trim().replace(/^[\s•·*—\-]+/,'').trim()).filter(Boolean);
+ const result=freshRecipe();result.ingredients=[];let title='',mode='auto',group='食材',seenContent=false,steps=[],unrecognized=[];
+ for(let raw of lines){
+  // Explicit blocks are authoritative but a recipe need not contain any headings.
+  const section=raw.match(importSection);
+  if(section){const kind=section[1],content=(section[2]||'').trim();
+   mode=/^(?:备注|小贴士|提示|注意事项|温馨提示|tips?)/i.test(kind)?'notes':/^(?:制作|做法|步骤|烹饪|操作)/.test(kind)?'steps':'ingredients';
+   if(mode==='ingredients')group='食材';if(!content||mode==='notes')continue;raw=content;
   }
-  result.name=title;result.steps=steps;result.note=notes.filter(Boolean).join('\n');
-  const key=title+' '+notes.join(' ');
-  result.category=/曲奇|桃酥|饼干/.test(key)?'饼干':/蛋糕|布朗尼|芝士|戚风/.test(key)?'蛋糕':/面包|吐司|可颂/.test(key)?'面包':/慕斯/.test(key)?'慕斯':/奶茶|咖啡|饮品/.test(key)?'饮品':'其他';
-  if(!result.ingredients.length)result.ingredients=[freshIngredient()];
-  return result;
+  const url=raw.match(/https?:\/\/[^\s，。；]+/i);if(url){
+   result.source=url[0];raw=raw.replace(url[0],'').replace(/^(?:来源|链接|参考|原文|食谱链接)\s*[:：]?\s*$/,'').trim();if(!raw)continue;
+  }
+  if(/^(?:备注|小贴士|注意事项|温馨提示|提示|tips?\b)/i.test(raw)){mode='notes';continue}
+  if(mode==='notes')continue;
+  const explicitTitle=raw.match(/^(?:配方名称|食谱名称|配方名|食谱名|食谱|标题|菜名)\s*[:：]\s*(.+)$/);
+  if(explicitTitle){title=explicitTitle[1].trim().slice(0,120);continue}
+  const numbered=importNumbered.test(raw);
+  const line=raw.replace(importNumbered,'').trim();if(!line)continue;
+  const normalized=importNormalize(line);
+  if(mode==='steps'||importTimeOrTemp.test(normalized)||importActionLead.test(normalized)){
+   steps.push(line);seenContent=true;if(mode==='ingredients')mode='auto';continue;
+  }
+  // Split a list only when each item is clearly an ingredient, or a clear action follows the list.
+  const parts=line.split(/[，,、；;]/).map(s=>s.trim()).filter(Boolean);
+  if(parts.length>1){const rows=parts.map(s=>importIngredientLine(s,group)),firstNon=rows.findIndex(r=>!r);
+   if(firstNon<0){result.ingredients.push(...rows);seenContent=true;continue}
+   if(firstNon>0){const rest=parts.slice(firstNon).join('，');if(importActionLead.test(rest)||importActionBody.test(rest)||importTimeOrTemp.test(rest)){result.ingredients.push(...rows.slice(0,firstNon));steps.push(rest);seenContent=true;if(mode==='ingredients')mode='auto';continue}}
+  }
+  const ingredient=importIngredientLine(line,group);
+  if(ingredient){result.ingredients.push(ingredient);seenContent=true;continue}
+  if(numbered||importActionBody.test(normalized)){steps.push(line);seenContent=true;if(mode==='ingredients')mode='auto';continue}
+  if(importSimpleName(normalized)&&(mode==='ingredients'||importKnownNames.has(norm(normalized)))){
+   result.ingredients.push({...freshIngredient(),name:normalized,group});seenContent=true;continue;
+  }
+  if(!title&&!seenContent&&mode==='auto'&&normalized.length<=48&&importSimpleName(normalized)&&!/[，,。！？!?]/.test(normalized)){
+   title=line.slice(0,120);continue;
+  }
+  // Preserve ambiguous input for review, but never write to the user's notes.
+  unrecognized.push(raw);
+ }
+ result.name=title;result.steps=steps;result.note='';result.unrecognized=unrecognized;
+ result.category=/曲奇|桃酥|饼干/.test(title)?'饼干':/慕斯/.test(title)?'慕斯':/蛋糕|布朗尼|芝士|戚风|巴斯克/.test(title)?'蛋糕':/面包|吐司|可颂/.test(title)?'面包':/奶茶|咖啡|饮品/.test(title)?'饮品':'其他';
+ if(!result.ingredients.length)result.ingredients=[freshIngredient()];
+ return result;
 }
 export function normalizePrice(p){
   const name=String(p?.name||'').trim();const v=qty(p?.unitPrice);

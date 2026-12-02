@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SEEDS, STORAGE_KEY, defaultState, readState, writeState, freshRecipe, normalizeRecipe, normalizePrice, lookupPrice, itemUnitPrice, parseRecipeText, recipeCosts, qty, addToShopping, parseBackup, mergeBackup, backupState } from '../src/core.js';
+import { SEEDS, STORAGE_KEY, defaultState, readState, writeState, freshRecipe, normalizeRecipe, normalizePrice, lookupPrice, itemUnitPrice, parseRecipeText, quantityRange, formatIngredientAmount, recipeCosts, qty, addToShopping, parseBackup, mergeBackup, backupState } from '../src/core.js';
 import {ALIASES} from '../src/seed-data.js';
 const p=(name,unit,unitPrice,yuanPerKg=null)=>normalizePrice({name,unit,unitPrice,yuanPerKg,kind:unit==='个'?'piece':'weight'});
 const recipe=()=>normalizeRecipe({name:'测试芝士蛋糕',category:'蛋糕',ingredients:[{name:'面粉',amount:200,unit:'g'},{name:'牛奶',amount:100,unit:'ml'},{name:'鸡蛋',amount:2,unit:'个'}],steps:['混匀','烤制'],yieldCount:4,packaging:2,loss:10,sellingPrice:8});
@@ -29,8 +29,26 @@ test('缺失、单位不兼容、适量及手动单价不被误当作零成本',
 });
 test('中文食谱解析、分类、步骤、引用与草稿核对',()=>{
  const r=parseRecipeText('巴斯克芝士蛋糕\n食材\n奶油奶酪 250克\n鸡蛋 3个\n盐 少许\n1/2 茶匙 香草精\n制作步骤\n1. 混合\n2. 烤熟\n备注：冷藏\nhttps://example.com/r');
- assert.equal(r.name,'巴斯克芝士蛋糕');assert.equal(r.category,'蛋糕');assert.equal(r.ingredients.length,4);assert.equal(r.ingredients[0].amount,'250');assert.equal(r.ingredients[2].unit,'适量');assert.equal(r.ingredients[3].amount,'1/2');assert.deepEqual(r.steps,['混合','烤熟']);assert.equal(r.note,'冷藏');assert.equal(r.source,'https://example.com/r');
+ assert.equal(r.name,'巴斯克芝士蛋糕');assert.equal(r.category,'蛋糕');assert.equal(r.ingredients.length,4);assert.equal(r.ingredients[0].amount,'250');assert.equal(r.ingredients[2].unit,'适量');assert.equal(r.ingredients[3].amount,'1/2');assert.deepEqual(r.steps,['混合','烤熟']);assert.equal(r.note,'');assert.equal(r.source,'https://example.com/r');
 });
+
+test('无标题无分区的真实配方正确区分食材与烤箱步骤，备注留空',()=>{
+ const r=parseRecipeText("奶油奶酪125\n黄油 30\n开心果酱20\n牛奶 50\n鸡蛋 3个\n低粉 25\n糖 40-45\n柠檬汁2滴\n开心果碎 30克\n150度 20-25分钟\n130度5分钟\n放烤箱里30分钟拿出来");
+ assert.equal(r.name,'');assert.equal(r.note,'');assert.deepEqual(r.unrecognized,[]);
+ assert.deepEqual(r.ingredients.map(i=>[i.name,i.amount,i.unit]),[['奶油奶酪','125','克(g)'],['黄油','30','克(g)'],['开心果酱','20','克(g)'],['牛奶','50','克(g)'],['鸡蛋','3','个'],['低粉','25','克(g)'],['糖','40-45','克(g)'],['柠檬汁','2','滴'],['开心果碎','30','克(g)']]);
+ assert.deepEqual(r.steps,['150度 20-25分钟','130度5分钟','放烤箱里30分钟拿出来']);
+ assert.deepEqual(quantityRange('40-45'),[40,45]);assert.equal(formatIngredientAmount('40-45','克(g)',1.5),'60–67.5 克(g)');assert.equal(qty('40-45'),null);
+ const c=recipeCosts(r,defaultState().prices);assert.equal(c.rows.find(i=>i.name==='糖').cost,null);
+});
+test('混合格式、无标题的含量和操作、全角单位、编号及备注区均独立处理',()=>{
+ const r=parseRecipeText('开心果巴斯克\n【用料】\n1、奶油奶酪 １２５ｇ\n2. 黄油 30\n2个鸡蛋\n1/2茶匙香草精\n盐少许\n面粉25克，糖40～45克\n加入牛奶50克\n搅拌至顺滑\n烤箱预热180℃\n20-25 min\n备注：不要自动填写\n冷藏食用');
+ assert.equal(r.name,'开心果巴斯克');assert.equal(r.category,'蛋糕');assert.equal(r.note,'');
+ assert.deepEqual(r.ingredients.map(i=>[i.name,i.amount,i.unit]),[['奶油奶酪','125','克(g)'],['黄油','30','克(g)'],['鸡蛋','2','个'],['香草精','1/2','茶匙'],['盐','','适量'],['面粉','25','克(g)'],['糖','40-45','克(g)']]);
+ assert.deepEqual(r.steps,['加入牛奶50克','搅拌至顺滑','烤箱预热180℃','20-25 min']);
+ const noName=parseRecipeText('黄油30克\n这是未明确归类的文字。\n150度5分钟');assert.equal(noName.name,'');assert.deepEqual(noName.unrecognized,['这是未明确归类的文字。']);assert.equal(noName.note,'');
+ const more=parseRecipeText('糖40克-45克\n少许盐\n黄油30g，低粉25克，混匀\n烤20分');assert.deepEqual(more.ingredients.map(i=>[i.name,i.amount,i.unit]),[['糖','40-45','克(g)'],['盐','','适量'],['黄油','30','克(g)'],['低粉','25','克(g)']]);assert.deepEqual(more.steps,['混匀','烤20分']);
+});
+
 test('本地存储独立、正确持久化并安全降级',()=>{
  const map=new Map([['old_demo_key','do not touch']]);const store={getItem:k=>map.get(k),setItem:(k,v)=>map.set(k,v)};
  const s=defaultState();s.recipes.push(recipe());assert.equal(writeState(s,store),true);assert.equal(readState(store).recipes[0].name,'测试芝士蛋糕');assert.equal(map.get('old_demo_key'),'do not touch');assert.ok(map.has(STORAGE_KEY));

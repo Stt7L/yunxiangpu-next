@@ -29,6 +29,14 @@ test('导入配方、保存、倍数、采购清单、收藏、制作模式',()=
  h.run("actions['add-shopping']({dataset:{id:overlay.id}});actions.favorite({dataset:{id:overlay.id}})");assert.equal(h.run('state.shopping[0].amount'),3);assert.equal(h.run('state.favorites.length'),1);
  h.run("actions.cook({dataset:{id:overlay.id}})");assert.match(h.el('#overlay').innerHTML,/混匀/);h.run("actions['cook-next']()");assert.match(h.el('#overlay').innerHTML,/烤制/);h.run("actions['cook-next']()");assert.equal(h.run('overlay.type'),'milestone');assert.equal(h.run('state.milestones.length'),1);assert.equal(h.run('state.milestones[0].factor'),1.5);assert.match(h.el('#overlay').innerHTML,/ACHIEVEMENT UNLOCKED/);h.run("closeOverlay();openPage('me')");assert.match(h.el('#app').innerHTML,/制作里程碑/);assert.equal(h.run('parseBackup(backupState(state)).milestones.length'),1)
 });
+test('无标题食谱粘贴智能导入，食材、制作步骤与备注正确进入各自字段',()=>{
+ const h=harness();h.run("actions['open-text-import']()");h.el('#pasteInput').value="奶油奶酪125\n黄油 30\n开心果酱20\n牛奶 50\n鸡蛋 3个\n低粉 25\n糖 40-45\n柠檬汁2滴\n开心果碎 30克\n150度 20-25分钟\n130度5分钟\n放烤箱里30分钟拿出来";
+ h.run("actions['parse-text']()");const body=h.el('#overlay').innerHTML;
+ assert.equal(h.run('draft.name'),'');assert.equal(h.run('draft.ingredients.length'),9);assert.equal(h.run('draft.steps.length'),3);assert.equal(h.run('draft.note'),'');
+ assert.match(body,/value="40-45"/);assert.match(body,/区间用量 · 请确认具体数量/);assert.match(body,/150度 20-25分钟\n130度5分钟\n放烤箱里30分钟拿出来/);assert.match(body,/data-draft="note"[^>]*><\/textarea>/);
+ h.run("draft.name='开心果蛋糕';actions['save-recipe']()");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('state.recipes[0].ingredients.length'),9);assert.equal(h.run('state.recipes[0].note'),'');assert.match(h.el('#overlay').innerHTML,/40–45 克\(g\)/);
+ h.run("actions['factor-plus']()");assert.match(h.el('#overlay').innerHTML,/60–67.5 克\(g\)/);
+});
 test('原共享配方另存不修改种子，价格新增和关联核算',()=>{
  const h=harness();h.run("openDetail(SEEDS[0].id)");assert.match(h.el('#overlay').innerHTML,/保存到我的配方/);h.run("actions['copy-recipe']({dataset:{id:SEEDS[0].id}})");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('SEEDS.length'),58);assert.notEqual(h.run('state.recipes[0].id'),h.run('SEEDS[0].id'));
  h.run("actions['new-price']()");h.ctx.formData={name:'验证材料',group:'验证',total:'12',quantity:'2',unit:'千克(kg)',spec:'2kg',source:'测试采购'};h.run("actions['save-price']()");assert.equal(h.run('state.prices.length'),217);assert.equal(h.run("state.prices.find(p=>p.name==='验证材料').unitPrice"),6);assert.equal(h.run('state.priceHistory.length'),1);assert.match(h.el('#overlay').innerHTML,/验证材料/);
