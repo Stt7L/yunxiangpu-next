@@ -254,7 +254,7 @@ function pkCardTexture(gl,card,i){
  function paint(im,material){
   c.fillStyle=base;c.fillRect(0,0,512,717);
   if(im?.naturalWidth){const s=Math.max(512/im.naturalWidth,610/im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s;c.drawImage(im,(512-w)/2,(610-h)/2,w,h)}
-  if(!image&&material?.naturalWidth){const s=Math.max(512/material.naturalWidth,717/material.naturalHeight),w=material.naturalWidth*s,h=material.naturalHeight*s;c.drawImage(material,(512-w)/2,717-h,w,h);c.globalCompositeOperation='multiply';c.fillStyle=base;c.fillRect(0,0,512,717);c.globalCompositeOperation='source-over'}
+  if(!image&&material?.naturalWidth){const s=Math.max(512/material.naturalWidth,717/material.naturalHeight),w=material.naturalWidth*s,h=material.naturalHeight*s;c.drawImage(material,(512-w)/2,717-h,w,h);c.globalCompositeOperation='multiply';c.fillStyle=base;c.fillRect(0,0,512,717);c.globalCompositeOperation='source-over';c.globalAlpha=.65;c.fillRect(0,0,512,717);c.globalAlpha=1}
   const g=c.createLinearGradient(0,300,0,717);g.addColorStop(0,'transparent');g.addColorStop(.64,base);g.addColorStop(1,'#101a18');c.fillStyle=g;c.fillRect(0,300,512,417);
   c.strokeStyle='#cdbd96';c.lineWidth=2.5;c.strokeRect(4,4,504,709);c.fillStyle='#14231dcc';c.fillRect(20,20,124,48);c.fillStyle='#fff8e7';c.font='700 23px sans-serif';c.fillText(cat,31,52,100);c.textAlign='right';c.fillText(String(i+1).padStart(2,'0'),480,52);c.textAlign='left';
   if(!image){

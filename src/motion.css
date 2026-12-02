@@ -172,7 +172,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(min-width:600px) and (max-width:759px){.home-top-grid{grid-template-columns:minmax(0,1fr)}.hero-card{min-height:258px;grid-template-columns:minmax(0,54%) minmax(0,46%)}.hero-copy{padding:25px 0 24px 26px}.hero-copy h2{font-size:36px}.hero-art img.mascot-hero{width:105%;right:3%}.stats-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.stats-grid .stat-card{padding:12px 11px;gap:3px}.stats-grid .stat-card small{line-height:1.4}.stats-grid .stat-card strong{font-size:26px}}
 
 /* Original enamel achievement badge, with a soft travelling pool of warm light. */
-.award-card{background-color:#121211;background-image:radial-gradient(ellipse at var(--award-light-x,68%) var(--award-light-y,8%),#d7b06522 0%,transparent 51%),linear-gradient(180deg,#0001 0%,#0000 45%,#0003 100%),var(--award-art,none);background-position:center;background-size:cover;border-color:#c6ac7445;padding-top:23px;box-shadow:0 28px 80px #07070980,0 0 28px #b3954730,inset 0 1px 0 #ffffff19}
+.award-card{background-color:#121211;background-image:radial-gradient(ellipse at var(--award-light-x,68%) var(--award-light-y,8%),#d7b06522 0%,transparent 51%),linear-gradient(180deg,#0001 0%,#0000 45%,#0003 100%),linear-gradient(#12121199,#12121199),var(--award-art,none);background-position:center;background-size:cover;border-color:#c6ac7445;padding-top:23px;box-shadow:0 28px 80px #07070980,0 0 28px #b3954730,inset 0 1px 0 #ffffff19}
 .award-emblem{width:156px;height:156px;margin:16px auto 9px}
 .award-medal{object-fit:contain;width:100%;height:100%;filter:drop-shadow(0 10px 19px #0007);z-index:2}
 .award-orbit{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:5}
@@ -349,12 +349,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(min-width:900px){.home-intro h1.home-greeting-title{font-size:clamp(38px,4.1vw,54px)}.home-intro h1.home-greeting-title .home-warm-line{margin-top:8px}}
 /* Editorial name covers — a softly lit paper surface, not a substitute food photo. */
 .recipe-cover,.detail-cover{container-type:inline-size}
-.cover-art.name-cover{color:#294d3f;background-color:#dcebe4;background-image:var(--cover-art,none);background-size:cover;background-position:center bottom;background-blend-mode:multiply;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px 10px 24px;overflow:hidden}
-.tone-gold .cover-art.name-cover{background-color:#fff3e0;color:#70502e}
-.tone-pink .cover-art.name-cover{background-color:#f7e2e5;color:#754b4e}
-.tone-soft .cover-art.name-cover{background-color:#e3ebe5;color:#40564b}
-/* Cropped, embossed plate motif gives the paper a tactile surface and depth.
-   It stays behind the live title and never obscures the controls. */
+.cover-art.name-cover{--paper-wash:#dcebe4a6;color:#294d3f;background-color:#dcebe4;background-image:linear-gradient(var(--paper-wash),var(--paper-wash)),var(--cover-art,none);background-size:cover;background-position:center bottom;background-blend-mode:normal,multiply;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px 10px 24px;overflow:hidden}
+.tone-gold .cover-art.name-cover{--paper-wash:#fff3e0a6;background-color:#fff3e0;color:#70502e}
+.tone-pink .cover-art.name-cover{--paper-wash:#f7e2e5a6;background-color:#f7e2e5;color:#754b4e}
+.tone-soft .cover-art.name-cover{--paper-wash:#e3ebe5a6;background-color:#e3ebe5;color:#40564b}
+/* A translucent, category-matched paper wash keeps the artwork subtle without
+   fading the live title, category badge or favorite control. */
 .name-cover-inner{position:relative;z-index:1;min-width:0;max-width:100%;width:100%;display:flex;flex-direction:column;align-items:center;gap:4px}
 .name-cover-brand{font-size:7px;font-weight:650;letter-spacing:.12em;opacity:.72;white-space:nowrap}
 .name-cover-title{display:block;width:100%;max-width:100%;font-size:clamp(16px,4.3vw,27px);font-size:clamp(16px,13cqi,31px);font-weight:770;line-height:1.19;letter-spacing:-.025em}
@@ -387,7 +387,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Photo and name covers share a single aligned action row and identical media frame. */
 .recipe-card .cover-category{top:19px;bottom:auto;left:10px;max-width:calc(100% - 66px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#fffffff0;box-shadow:0 1px 4px #20382c0c}
 .recipe-card .favorite-mini{z-index:3;background:#fffffff2;box-shadow:0 2px 10px #20382c12}
-.recipe-card .name-cover-shell .name-cover{padding:49px 12px 11px;justify-content:flex-start}
+.recipe-card .name-cover-shell .name-cover{padding:54px 12px;justify-content:flex-start}
 .recipe-card .name-cover-shell .name-cover-inner{gap:2px;margin-block:auto;flex-shrink:0}
 .recipe-card .name-cover-shell .name-cover-brand,.recipe-card .name-cover-shell .name-cover-rule{display:none}
 .recipe-card .name-cover-shell .name-cover-title{font-size:clamp(16px,12.4cqi,30px);letter-spacing:-.035em;text-shadow:0 1px 0 #ffffff8a}
@@ -395,9 +395,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .recipe-card .name-cover-shell .name-size-xl .name-cover-title{font-size:clamp(11px,8.2cqi,22px);line-height:1.1}
 .recipe-card .name-cover-shell .name-size-xl .recipe-title-qualifier{margin-top:1px}
 .recipe-card .name-cover-shell .name-size-xl .recipe-title-main:not(:last-child){-webkit-line-clamp:3}
-@container(max-width:180px){.recipe-card .name-cover-shell .name-cover{padding:53px 8px 4px}.recipe-card .name-cover-shell .name-cover-inner{gap:0}}
+@container(max-width:180px){.recipe-card .name-cover-shell .name-cover{padding-inline:8px}.recipe-card .name-cover-shell .name-cover-inner{gap:0}}
 @container(max-width:155px){.recipe-card .name-cover-shell .name-size-xl .name-cover-title{font-size:clamp(10px,7.5cqi,13px)}}
-@container(min-width:215px){.recipe-card .name-cover-shell .name-cover{padding:49px 14px 13px}}
+@container(min-width:215px){.recipe-card .name-cover-shell .name-cover{padding-inline:14px}}
 @media(min-width:900px){.recipe-card .cover-category{top:21px;left:11px}}
 
 .recipe-card-body{flex:1;display:flex;flex-direction:column}
