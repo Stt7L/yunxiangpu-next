@@ -157,3 +157,22 @@ test('多组且有操作步骤的制作模式提供分组备料参考，不改�
  assert.match(h.el('#overlay').innerHTML,/备料清单 · 2 组/);assert.match(h.el('#overlay').innerHTML,/蛋糕体/);assert.match(h.el('#overlay').innerHTML,/夹心/);assert.equal((h.el('#overlay').innerHTML.match(/data-cook-index=/g)||[]).length,2);
  h.run("actions['cook-next']();actions['cook-next']()");assert.equal(h.run('state.milestones[0].stepCount'),2);
 });
+test('未上传封面时不借用同分类或其他食谱图片；所有封面入口遵循明确关联',()=>{
+ const h=harness();
+ h.run("openEditor(parseRecipeText('无图蛋糕\\n鸡蛋2个'));actions['save-recipe']()");
+ assert.equal(h.run('state.recipes[0].cover'),'');assert.equal(h.run('getCover(state.recipes[0])'),'');
+ assert.match(h.el('#overlay').innerHTML,/暂无封面/);
+ assert.doesNotMatch(h.el('#overlay').innerHTML,/<div class="detail-cover[^>]*"><img/);
+ assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/<img/);
+ assert.match(h.run('coverHTML(state.recipes[0])'),/暂无封面/);
+ assert.doesNotMatch(h.run('packCard(state.recipes[0],0)'),/<img/);
+ assert.match(h.run('packCard(state.recipes[0],0)'),/暂无封面/);
+ assert.doesNotMatch(h.run('coverHTML({...state.recipes[0],category:"新分类",cover:"seed:999999"})'),/<img/);
+ assert.match(h.run('coverHTML(SEEDS[0])'),/<img src="data:image/);
+ assert.match(h.run('packCard(SEEDS[0],0)'),/<img src="data:image/);
+ h.run('state.recipes[0].cover="data:image/png;base64,iVBORw0KGgo="');
+ assert.match(h.run('coverHTML(state.recipes[0])'),/src="data:image\/png;base64,iVBORw0KGgo="/);
+ h.run("actions['edit-recipe']({dataset:{id:state.recipes[0].id}});actions['remove-cover']();actions['save-recipe']()");
+ assert.equal(h.run('state.recipes[0].cover'),'');assert.match(h.el('#overlay').innerHTML,/暂无封面/);
+ assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/<img/);
+});
