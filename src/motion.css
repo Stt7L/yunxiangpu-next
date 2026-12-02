@@ -115,8 +115,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Award: a standalone, ceremonial card, not a modal window. */
 .award-overlay{align-items:center;justify-content:center;padding:max(20px,env(safe-area-inset-top,0px)) 20px max(20px,env(safe-area-inset-bottom,0px));background:rgba(8,8,10,.46);backdrop-filter:blur(10px) saturate(.85);-webkit-backdrop-filter:blur(10px) saturate(.85)}
 .award-card{position:relative;isolation:isolate;outline:none;width:min(100%,410px);max-height:94dvh;overflow:auto;text-align:center;border-radius:30px;padding:25px 23px 21px;background:radial-gradient(ellipse at 50% 0%,#514135 0%,#262320 36%,#171719 79%);border:1px solid #c9ac722f;box-shadow:0 28px 80px #07070980,inset 0 1px 0 #ffffff19;color:#fff}
-.award-card::after{content:"";position:absolute;inset:-2px;pointer-events:none;z-index:-1;background:linear-gradient(116deg,transparent 16%,#b7862b0c 29%,#d4ae4c20 40%,#ffe8b54a 47%,#f9d99444 50%,#dbad4521 57%,transparent 78%);mix-blend-mode:screen;transform:translate3d(-118%,0,0);animation:award-foil-reflection 8.6s .35s ease-in-out infinite;will-change:transform;opacity:.8}
-@keyframes award-foil-reflection{0%,10%{transform:translate3d(-118%,0,0)}64%,100%{transform:translate3d(118%,0,0)}}
+/* Keep the foil plane fixed to the entire card. Only its oversized, transparent-ended
+   optical field moves, so a translating layer edge can never cut across the artwork. */
+.award-card::after{content:"";position:absolute;inset:-2px;pointer-events:none;z-index:-1;background-image:linear-gradient(116deg,transparent 37%,#b7862b0c 42%,#d4ae4c20 46%,#ffe8b54a 49%,#f9d99444 51%,#dbad4521 54%,transparent 63%);background-size:460% 100%;background-repeat:no-repeat;background-position:100% 50%;mix-blend-mode:screen;animation:award-foil-reflection 8.6s .35s ease-in-out infinite;opacity:.8}
+@keyframes award-foil-reflection{0%,10%{background-position:100% 50%}64%,100%{background-position:0% 50%}}
 .award-line{height:1px;width:85%;margin:0 auto;background:linear-gradient(90deg,transparent,#d5b97e9a,transparent)}
 .award-line.bottom{margin-top:17px;opacity:.45}
 .award-emblem{position:relative;width:126px;height:126px;margin:17px auto 9px;display:grid;place-items:center}
@@ -186,7 +188,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .award-collect{background:linear-gradient(115deg,#f4e1ae,#cdb074);color:#30251b}
 @media(max-height:680px){.award-emblem{width:126px;height:126px;margin-top:11px}.award-card{padding-top:18px;padding-bottom:17px}}
 @supports not ((mask-composite:exclude) or (-webkit-mask-composite:xor)){.award-orbit{display:none}}
-@media(prefers-reduced-motion:reduce){.award-orbit-halo::before,.award-orbit-rim::before{animation:none;will-change:auto}.award-orbit-bloom{opacity:.5}.award-orbit-rim{opacity:.55}.award-card::after{animation:none!important;transform:translate3d(10%,0,0);will-change:auto;opacity:.22}}
+@media(prefers-reduced-motion:reduce){.award-orbit-halo::before,.award-orbit-rim::before{animation:none;will-change:auto}.award-orbit-bloom{opacity:.5}.award-orbit-rim{opacity:.55}.award-card::after{animation:none!important;background-position:48% 50%;opacity:.22}}
 
 /* Price library: one line-art symbol and a distinct tinted material swatch per class. */
 .price-summary{background:linear-gradient(105deg,#fff 45%,#f5f8f4);border-color:#fff}

@@ -109,6 +109,15 @@ test('价格库内置 14 类使用不同图标；荣誉收藏可重温徽章',()
 });
 
 
+test('成就卡反射覆盖整个卡面，仅移动光场，不移动图层边缘',()=>{
+ const layer=html.match(/\.award-card::after\{content:[^}]+\}/)?.[0]||'';
+ assert.match(layer,/background-size:\d{3,}% 100%/);
+ assert.match(layer,/background-repeat:no-repeat/);
+ assert.match(layer,/mix-blend-mode:screen/);
+ assert.doesNotMatch(layer,/transform:/);
+ assert.match(html,/@keyframes award-foil-reflection\{0%,10%\{background-position:100% 50%\}64%,100%\{background-position:0% 50%\}\}/);
+});
+
 test('四栏导航、厨房三段、圆角排序、共享普通用户只读',()=>{
  const h=harness();h.run("openPage('recipes')");const body=h.el('#app').innerHTML;
  assert.equal(h.run('navs.length'),4);assert.match(body,/我的厨房/);assert.doesNotMatch(body,/data-page="prices"|data-tab="missing"/);
