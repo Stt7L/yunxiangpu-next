@@ -329,3 +329,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .guest-avatar-art{width:100%;height:100%;border-radius:inherit;background:#edf0ee;color:#516359;display:grid;place-items:center;overflow:hidden}
 .guest-avatar-art svg{display:block;width:51%;height:51%;stroke-width:1.7}.rail-profile .guest-avatar-art svg{width:52%;height:52%}.price-icon.ingredient-icon svg{display:block;flex:none;stroke-width:1.65}.identity-dot{width:8px;height:8px;flex:none;border-radius:50%;background:#a2a29e;display:inline-block}.identity-dot.signed-in{background:#24a46a;box-shadow:0 0 0 3px #24a46a20}.identity-dot.guest{box-shadow:none}
 .topbar-actions [hidden]{display:none!important}
+/* Personal greeting has its own hierarchy; guest brand headline stays unchanged. */
+.home-intro h1.home-greeting-title{font-size:clamp(26px,7.8vw,39px);line-height:1.2;letter-spacing:-.035em;overflow-wrap:anywhere;text-wrap:pretty}
+.home-intro h1.home-greeting-title .home-warm-line{display:block;margin-top:7px;font-size:.73em;line-height:1.32;letter-spacing:-.015em;font-weight:650;color:#50665a}
+@media(min-width:900px){.home-intro h1.home-greeting-title{font-size:clamp(38px,4.1vw,54px)}.home-intro h1.home-greeting-title .home-warm-line{margin-top:8px}}

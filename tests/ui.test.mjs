@@ -20,6 +20,24 @@ test('独立 HTML 真实脚本初始化和五个页面模板',()=>{
   if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,58)
  }
 });
+test('首页登录昵称、时段问候与多组寄语独立于访客标题，重新渲染不跳文案',()=>{
+ const h=harness();
+ assert.match(h.run('homeIntroTitle()'),/把喜欢的味道.*留在手边/);
+ h.run("state.profile.name='雷霆的乐子';activeUser={id:'qa-member',email:'private@example.invalid'}");
+ const expected=[[6,'早上好'],[12,'中午好'],[15,'下午好'],[20,'晚上好'],[1,'夜深了']];
+ for(const [hour,greeting] of expected){
+  const title=h.run('homeIntroTitle(new Date(2026,11,2,'+hour+'))');
+  assert.ok(title.includes(greeting+'，雷霆的乐子。'));assert.match(title,/home-warm-line/);assert.doesNotMatch(title,/留在手边|private@example/);
+ }
+ assert.ok(h.run('HOME_WARM_LINES.length')>=10);assert.equal(h.run('new Set(HOME_WARM_LINES).size'),h.run('HOME_WARM_LINES.length'));
+ const phrase=h.run('homeWarmLine');h.run("openPage('home');openPage('me');openPage('home')");
+ assert.ok(h.el('#app').innerHTML.includes(phrase));
+ h.run("state.profile.name='';activeUser.user_metadata={display_name:'<云仔>'}");
+ assert.match(h.run('homeIntroTitle()'),/&lt;云仔&gt;/);
+ h.run("activeUser.user_metadata={};state.profile.name=''");
+ assert.match(h.run('homeIntroTitle()'),/，烘焙师。/);assert.doesNotMatch(h.run('homeIntroTitle()'),/private@example/);
+ h.run('activeUser=null');assert.match(h.run('homeIntroTitle()'),/留在手边/);
+});
 test('导入配方、保存、倍数、采购清单、收藏、制作模式',()=>{
  const h=harness();h.run("actions.create();actions['open-text-import']()");assert.match(h.el('#overlay').innerHTML,/智能导入/);assert.match(h.el('#overlay').innerHTML,/智能识别图片/);assert.match(h.el('#overlay').innerHTML,/id="ocrImage"/);
  h.el('#pasteInput').value='测试蛋糕\n食材\n鸡蛋 2个\n制作步骤\n1. 混匀\n2. 烤制';

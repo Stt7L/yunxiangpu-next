@@ -141,10 +141,30 @@ function packDialog(){
  return dialogFrame('灵感卡包','YUNXIANGPU · RECIPE CLUB',body,foot,'screen pack-dialog')
 }
 
+// A new phrase on page load, held steady across auth, cloud and navigation renders.
+const HOME_WARM_LINES=['今天，也做点喜欢的。','今天的厨房，有新灵感。','把日子烘焙成喜欢的样子。','慢慢来，好味道值得等待。','让灵感在厨房发生。','今天想做些什么呢？','把热爱揉进每一份配方。','为自己，烤一点快乐。','从一份小小的灵感开始。','今天也有值得记录的味道。','享受每一次动手的时光。','愿今天的厨房充满香气。'];
+function pickHomeMessage(){
+ let last=-1;
+ try{const stored=window.sessionStorage.getItem('yunxiangpu.home-message');if(stored!==null)last=Number(stored)}catch{}
+ const choices=HOME_WARM_LINES.map((_,i)=>i).filter(i=>i!==last);
+ const next=choices[Math.floor(Math.random()*choices.length)];
+ try{window.sessionStorage.setItem('yunxiangpu.home-message',String(next))}catch{}
+ return HOME_WARM_LINES[next];
+}
+const homeWarmLine=pickHomeMessage();
+function homeDaypart(hour){
+ return hour>=5&&hour<11?'早上好':hour>=11&&hour<14?'中午好':hour>=14&&hour<18?'下午好':hour>=18&&hour<23?'晚上好':'夜深了';
+}
+function homeIntroTitle(now=new Date()){
+ const name=String(state.profile.name||activeUser?.user_metadata?.display_name||'').trim();
+ if(!activeUser&&!name)return '<h1>把喜欢的味道，<br><span>留在手边。</span></h1>';
+ return `<h1 class="home-greeting-title">${esc(homeDaypart(now.getHours()))}，${esc(name||'烘焙师')}。<span class="home-warm-line">${esc(homeWarmLine)}</span></h1>`;
+}
+
 function home(){
   const recent=state.recent.map(findRecipe).filter(Boolean).slice(0,3),featured=featuredIds.map(id=>sharedRecipes.find(r=>r.id===id)).filter(Boolean);
   const cooking=[...recent,...state.recipes,...sharedRecipes].filter((r,i,a)=>canCook(r)&&a.findIndex(x=>x.id===r.id)===i).slice(0,2);
-  return `<div class="home-intro"><div><div class="eyebrow"><span class="date-dot"></span>${esc(dateText())}</div><h1>${state.profile.name?esc(state.profile.name)+'，你好。':'把喜欢的味道，'}<br><span>留在手边。</span></h1><p>记录配方，算清成本。让每一次下厨都有答案。</p></div><div class="home-badge"><span class="dot mint-dot"></span>你的配方空间</div></div>
+  return `<div class="home-intro"><div><div class="eyebrow"><span class="date-dot"></span>${esc(dateText())}</div>${homeIntroTitle()}<p>记录配方，算清成本。让每一次下厨都有答案。</p></div><div class="home-badge"><span class="dot mint-dot"></span>你的配方空间</div></div>
   <div class="home-top-grid"><section class="hero-card"><div class="hero-copy"><span class="eyebrow hero-eyebrow">YOUR RECIPE BOOK</span><h2>从一份<br>好配方开始</h2><p>把灵感变成自己的味道</p>${btn('新建配方','create','plus','dark')}<button class="hero-link" data-action="open-text-import">智能导入 ${I('upRight',14)}</button></div><div class="hero-art"><span class="hero-ring ring-one"></span>${asset('brand/yunzai-hero')?`<img class="mascot-hero" src="${asset('brand/yunzai-hero')}" alt="云仔在搅拌面糊，身旁有草莓和可颂" fetchpriority="high" decoding="async">`:`<div class="hero-bowl">${I('bowl',76)}</div>`}</div></section>
   <div class="stats-grid">${statCard('我的厨房',state.recipes.length,'你的专属配方本','book','mint','go-recipes')}${statCard('原材料价格库',activePriceCount(),'原料采购 · 成本核算','coins','neutral','go-prices')}${statCard('我的收藏',favoriteCount(),'喜欢的配方','bookmark','gold','go-favorites')}</div></div>
   ${packHome()}
