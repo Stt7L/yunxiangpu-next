@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
-import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds} from '../src/pack-scene.js';
+import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds,packDragAttitude,packIdleLift} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
  const original=JSON.stringify(recipes),cards=drawRecipePack(recipes,5,[],()=>.4);
@@ -46,4 +46,9 @@ test('opening light peaks during the tear and smoothly subsides when the seal de
  let prior=1;for(let i=33;i<=100;i++){const val=packFlashVisibility(i/100);assert.ok(val<=prior&&val>=0);prior=val;}
  assert.ok(packFlashVisibility(.62)<.35);assert.ok(packFlashVisibility(1)<.05);
  assert.equal(packSealLight(1,packFlashVisibility(.62)).power,packFlashVisibility(.62));
+});
+test('sealed pouch hovers vertically by a few pixels, user drag has bounded pitch and yaw',()=>{
+ assert.equal(packIdleLift(0),0);assert.ok(Math.abs(packIdleLift(1.2)-.024)<1e-8);assert.ok(Math.abs(packIdleLift(3.6)+.024)<1e-8);assert.deepEqual(packDragAttitude(0,0,212,320),[-0,0]);
+ const [pitch,yaw]=packDragAttitude(80,-60,212,320);assert.ok(pitch>0&&yaw>0);assert.deepEqual(packDragAttitude(1000,1000,212,320),[-.24,.39]);
+ for(const dir of [-1,1]){const g=packGuideBounds(212,320,{rot:[.2*dir,.39*dir],roll:0,move:[0,.024,.02]});assert.ok(g.left>=212*.085&&g.right>=212*.085);assert.ok(Math.abs(g.dy)<30&&Math.abs(g.tilt)<15)}
 });

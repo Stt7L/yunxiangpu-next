@@ -249,3 +249,12 @@
 .pack-drawn:not(.pack-reveal) .pack-card:not(.is-tilting) .pack-foil{animation:pack-idle-foil 7.2s cubic-bezier(.4,0,.4,1) infinite;animation-delay:calc(var(--card-i,0) * -1.08s)}
 @keyframes pack-idle-foil{0%,7%{opacity:0;transform:translate3d(-31%,-3%,0) rotate(27deg)}21%{opacity:.18}40%{opacity:.19;transform:translate3d(16%,3%,0) rotate(27deg)}52%{opacity:0;transform:translate3d(34%,4%,0) rotate(27deg)}100%{opacity:0;transform:translate3d(34%,4%,0) rotate(27deg)}}
 @media(prefers-reduced-motion:reduce){.pack-drawn:not(.pack-reveal) .pack-card:not(.is-tilting) .pack-foil,.is-continuous-deal .pack-stage-intro,.is-continuous-deal .pack-pagination,.is-continuous-deal .pack-gesture{animation:none!important}}
+/* Keep the hit area still for WebGL, and reserve touch rotation for the pouch body. */
+.pack-tear-unit{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pack-tear-unit.is-orienting{cursor:grabbing}
+.pack-tear-unit.is-tearing,.pack-tear-unit.is-torn{cursor:default}
+.pack-tear-unit.is-2d:not(.is-torn){transform:perspective(800px) rotateX(var(--pack-pitch,0rad)) rotateY(var(--pack-yaw,0rad));transition:transform .32s cubic-bezier(.2,.8,.3,1)}
+.pack-tear-unit.is-2d:not(.is-tearing):not(.is-torn){animation:pack-subtle-float 4.8s ease-in-out infinite}
+.pack-tear-unit.is-2d.is-orienting{transition:transform .075s linear;animation-play-state:paused}
+@keyframes pack-subtle-float{0%,100%{translate:0 0}25%{translate:0 -2.5px}75%{translate:0 2.5px}}
+@media(prefers-reduced-motion:reduce){.pack-tear-unit.is-2d{animation:none!important;transition:none!important}}

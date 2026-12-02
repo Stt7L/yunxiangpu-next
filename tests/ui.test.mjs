@@ -94,10 +94,20 @@ test('四栏导航、厨房三段、圆角排序、共享普通用户只读',()=
 });
 test('随机精选稳定取 12 份，货币入口为清晰线性 SVG，分类图标保留',()=>{
  const h=harness();assert.equal(h.run('featuredIds.length'),12);assert.equal(h.run('new Set(featuredIds).size'),12);assert.doesNotMatch(h.el('#app').innerHTML,/待补价格/);assert.match(h.el('#app').innerHTML,/原材料价格库/);assert.match(h.el('#app').innerHTML,/<span class="stat-icon"><svg[^>]*>[\s\S]*?M7\.25 12\.5h4\.5/);
- h.run("openPage('prices')");assert.match(h.el('#app').innerHTML,/atlas-icon/);assert.match(h.el('#app').innerHTML,/data-category-icon="egg"/);assert.match(h.el('#app').innerHTML,/<span class="price-summary-art"><svg[^>]*>/);
+ h.run("openPage('prices')");assert.doesNotMatch(h.el('#app').innerHTML,/atlas-icon|ingredient-icons/);assert.match(h.el('#app').innerHTML,/<span class="price-icon ingredient-icon cat-egg"[^>]*><svg/);assert.match(h.el('#app').innerHTML,/data-category-icon="egg"/);assert.match(h.el('#app').innerHTML,/<span class="price-summary-art"><svg[^>]*>/);
 });
 
 test('登录后我的空间仅有一个直接编辑资料入口',()=>{const h=harness();h.run("activeUser={id:'qa-admin',email:'test@example.invalid'};openPage('me')");const body=h.el('#app').innerHTML;assert.equal((body.match(/data-action="edit-profile"/g)||[]).length,1);assert.match(body,/<span class="profile-avatar"/);assert.match(body,/编辑资料/);h.run("actions['edit-profile']()");assert.match(h.el('#overlay').innerHTML,/编辑个人资料/);});
+
+test('所有分类采用不同矢量图标，访客灰灯与已登录绿灯独立于同步状态',()=>{
+ const h=harness();const ids=JSON.parse(h.run('JSON.stringify(Object.values(categoryArt).map(([icon])=>icon))'));assert.equal(ids.length,14);assert.equal(h.run('new Set(Object.values(INGREDIENT_ICON_PATHS)).size'),14);
+ for(const icon of ids)assert.ok(h.run('INGREDIENT_ICON_PATHS['+JSON.stringify(icon)+']'));
+ h.run("openPage('prices')");const prices=h.el('#app').innerHTML;assert.equal((prices.match(/class="price-icon ingredient-icon[^"]*"[^>]*><svg/g)||[]).length,216);assert.doesNotMatch(prices,/atlas-icon|ingredient-icons/);
+ h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot guest[^>]*><\/span>访客空间/);assert.match(h.el('#app').innerHTML,/guest-avatar-art[^>]*><svg/);
+ h.run("activeUser={id:'qa-member',email:'member@example.invalid'};cloudSync={phase:'setup'};openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>云享谱会员/);assert.match(h.el('#app').innerHTML,/sync-dot warning/);
+ h.run("sharedReady=true;sharedAdmin=true;openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>管理员/);
+ h.run("activeUser=null;cloudSync=null;sharedAdmin=false;openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot guest[^>]*><\/span>访客空间/);
+});
 
 test('在线登录可选自动登录和查看密码',()=>{
  const h=harness();h.ctx.location.protocol='https:';h.run("makeOverlay('auth',{mode:'signin'})");

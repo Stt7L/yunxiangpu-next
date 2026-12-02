@@ -3,17 +3,22 @@
 const pkClamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const pkEase=v=>{v=pkClamp(v);return v*v*(3-2*v)};
 const PK_SEAL=.119,PK_W=2.12,PK_H=3.20,PK_REST_PITCH=-.035;
-// No autonomous yaw or roll: the sealed pouch stays still and only the torn foil moves.
+// No autonomous yaw or roll: only a gentle vertical lift while sealed.
 export function packPouchAttitude(opening=0){
  const e=pkClamp(opening);
  return {rot:[PK_REST_PITCH+e*.10,e?-.14*e:0],roll:e*.065};
 }
+// Drag is relative to the starting point, clamped so the tear seal stays reachable.
+export function packDragAttitude(dx,dy,width,height){return [pkClamp(-dy/Math.max(1,height)*.80,-.24,.24),pkClamp(dx/Math.max(1,width)*.95,-.39,.39)]}
+// World-space displacement of about 2–3 CSS pixels with a common pouch size.
+export function packIdleLift(seconds){return Math.sin(seconds*Math.PI*2/4.8)*.024}
+
 // Project the resting front lip from the same pouch geometry, then inset the guide.
 // The slider retains its full generous hit target; only its visual hint is constrained.
-export function packGuideBounds(width,height){
- const s=height/PK_H,pitch=PK_REST_PITCH,c=Math.cos(pitch),sin=Math.sin(pitch);
+export function packGuideBounds(width,height,pose={rot:[PK_REST_PITCH,0],roll:0,move:[0,0,.02]}){
+ const s=height/PK_H,[pitch,yaw]=pose.rot,[mx,my,mz]=pose.move,c=Math.cos(pitch),sn=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw),cr=Math.cos(pose.roll||0),sr=Math.sin(pose.roll||0);
  const project=u=>{const edge=Math.pow(Math.max(0,Math.sin(Math.PI*u)),.58),x=(u-.5)*PK_W,y=(.5-PK_SEAL)*PK_H+Math.sin(u*19+PK_SEAL*11)*.018*edge,z=.022+(Math.sin(u*32+PK_SEAL*12)*.015+Math.sin(u*17-PK_SEAL*25)*.012)*edge;
-  const yy=y*c-z*sin,zz=y*sin+z*c+.02,w=1-zz/8;return {x:width/2+x*s/w,y:height/2-yy*s/w};};
+  const yy=y*c-z*sn,zz=y*sn+z*c,xx=x*cy+zz*sy,z2=-x*sy+zz*cy+mz,w=1-z2/8;return {x:width/2+(xx*cr-yy*sr+mx)*s/w,y:height/2-(xx*sr+yy*cr+my)*s/w};};
  const a=project(.108),b=project(.892);
  return {left:Math.max(width*.085,a.x),right:Math.max(width*.085,width-b.x),dy:(a.y+b.y)*.5-height*PK_SEAL,tilt:Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI};
 }
@@ -289,18 +294,21 @@ export function packFirstFlight(t,origin,target){
 export function mountPackScene(root,unit){
  const canvas=root.querySelector('.pack-sealed-webgl'),img=unit.querySelector('.pack-packet-body');if(!canvas?.getContext||!img)return null;
  const engine=pkCreate(canvas,img.src);if(!engine)return null;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
- let prog=0,rendered=0,start=performance.now(),opened=0,openFrom=0,raf=0,callback=null,stopped=false,first=true,transferred=false,guideSize='';
+ let prog=0,rendered=0,start=performance.now(),opened=0,openFrom=0,raf=0,callback=null,stopped=false,first=true,transferred=false,lastFrame=start,tilt=[0,0],targetTilt=[0,0],held=false,tearing=false,lift=0,lastGuide={};
  const finish=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose()};
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(transferred)return;unit.classList.remove('has-webgl');canvas.hidden=true;finish();if(callback)callback()},{once:true});
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(transferred)return;unit.classList.remove('has-webgl');unit.classList.add('is-2d');canvas.hidden=true;finish();if(callback)callback()},{once:true});
  function frame(now){
   if(!canvas.isConnected){finish();return}
   const {r,d}=engine.resize(),box=unit.getBoundingClientRect(),t=(now-start)/1000,e=opened?pkClamp((now-opened)/820):0;
   rendered=reduced?prog:rendered+(prog-rendered)*.30;if(Math.abs(rendered-prog)<.0005)rendered=prog;
-  const size=box.width+'x'+box.height;
-  if(size!==guideSize){guideSize=size;const g=packGuideBounds(box.width,box.height);for(const [key,value] of Object.entries(g))unit.style.setProperty('--guide-'+key,value.toFixed(2)+(key==='tilt'?'deg':'px'));}
+  const dt=Math.min(.06,Math.max(0,(now-lastFrame)/1000));lastFrame=now;const blend=reduced?1:1-Math.exp(-dt*17);
+  tilt=tilt.map((v,i)=>v+(targetTilt[i]-v)*blend);const liftTarget=reduced||held||tearing||opened?0:packIdleLift(t);lift+=(liftTarget-lift)*(reduced?1:1-Math.exp(-dt*9));
   const center={x:box.left+box.width/2,y:box.top+box.height/2},position=[(center.x-r.left-r.width/2)*d,(r.top+r.height/2-center.y)*d],s=box.height/PK_H*(1+.05*Math.sin(e*Math.PI));
   const flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.64:rendered*.16;
-  const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),...packPouchAttitude(e),move:[0,-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:reduced?0:t,flash,opacity:1};
+  const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),...packPouchAttitude(e),move:[0,lift-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:reduced?0:t,flash,opacity:1};
+  o.rot=[o.rot[0]+tilt[0],o.rot[1]+tilt[1]];
+  if(!opened){const g=packGuideBounds(box.width,box.height,o);for(const [key,value] of Object.entries(g)){const v=value.toFixed(1)+(key==='tilt'?'deg':'px');if(lastGuide[key]!==v){lastGuide[key]=v;unit.style.setProperty('--guide-'+key,v)}}}
+  canvas.dataset.posePitch=o.rot[0].toFixed(3);canvas.dataset.poseYaw=o.rot[1].toFixed(3);canvas.dataset.poseLift=lift.toFixed(4);
   o.lightVisibility=packFlashVisibility(e);o.light=packSealLight(o.tear,o.lightVisibility);
   engine.begin(s*d,position);engine.sealLight(o);const lighting=pkSealFX(o.tear,e,flash,o.move[1],reduced?0:t,o.lightVisibility);engine.lights(lighting.ambient);engine.pouch(o);engine.sealLight(o,1);engine.lights(lighting.spark);
   canvas.dataset.lightPower=o.light.power.toFixed(3);canvas.dataset.lightWidth=o.light.width.toFixed(3);
@@ -317,7 +325,7 @@ export function mountPackScene(root,unit){
   raf=requestAnimationFrame(frame)
  }
  raf=requestAnimationFrame(frame);
- return {progress(p){prog=p},open(next){if(reduced){finish();next();return}callback=next;openFrom=rendered;prog=1;opened=performance.now()},dispose:finish};
+ return {progress(p){prog=p},orient(pitch,yaw,pressed){if(tearing||opened)return;targetTilt=[pitch,yaw];held=pressed},setTearing(value){tearing=value;if(value){targetTilt=[0,0];held=false}},open(next){if(reduced){finish();next();return}tearing=true;targetTilt=[0,0];held=false;callback=next;openFrom=rendered;prog=1;opened=performance.now()},dispose:finish};
 }
 export function mountCardScene(root,stage,cards,handoff){
  const placeholder=stage.querySelector('.pack-card-webgl');

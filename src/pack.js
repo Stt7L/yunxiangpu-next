@@ -1,4 +1,4 @@
-import { mountPackScene, mountCardScene } from './pack-scene.js?v=18';
+import { mountPackScene, mountCardScene, packDragAttitude } from './pack-scene.js?v=19';
 // Draw from the current shared catalogue, without mutating it.
 export function drawRecipePack(recipes,count=5,previous=[],random=Math.random){
  const unique=[...new Map(recipes.filter(r=>r&&typeof r.id==='string'&&r.id&&r.name).map(r=>[r.id,r])).values()];
@@ -55,22 +55,35 @@ export function bindPackInteractions(root,returnCard){
 export function tearProgress(startX,currentX,width){
  return width>0?Math.max(0,Math.min(1,(currentX-startX)/(width*.82))):0;
 }
+// The pouch body rotates on its own pointer capture; the separate seam is the only tear control.
+export function bindPackRotation(unit,track,scene,isBusy){
+ let pointer=null,x=0,y=0,width=1,height=1;
+ const paint=(pitch,yaw,held)=>{scene?.orient(pitch,yaw,held);unit.style.setProperty('--pack-pitch',pitch+'rad');unit.style.setProperty('--pack-yaw',yaw+'rad');unit.classList.toggle('is-orienting',held)};
+ const finish=e=>{if(pointer===null||e.pointerId!==pointer)return;const id=pointer;pointer=null;paint(0,0,false);try{if(unit.hasPointerCapture(id))unit.releasePointerCapture(id)}catch{}};
+ unit.addEventListener('pointerdown',e=>{if(pointer!==null||isBusy()||e.button!==0||e.isPrimary===false||track.contains(e.target))return;e.preventDefault();pointer=e.pointerId;x=e.clientX;y=e.clientY;const r=unit.getBoundingClientRect();width=r.width;height=r.height;paint(0,0,true);try{unit.setPointerCapture(pointer)}catch{}});
+ unit.addEventListener('pointermove',e=>{if(e.pointerId!==pointer)return;e.preventDefault();const [pitch,yaw]=packDragAttitude(e.clientX-x,e.clientY-y,width,height);paint(pitch,yaw,true)});
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])unit.addEventListener(type,finish);
+ for(const type of ['dragstart','contextmenu','selectstart'])unit.addEventListener(type,e=>e.preventDefault());
+ return {active:()=>pointer!==null};
+}
 export function bindPackTear(root,onComplete){
  const track=root.querySelector('.pack-tear-track'),unit=root.querySelector('.pack-tear-unit'),hint=root.querySelector('.pack-tear-hint');
  if(!track?.addEventListener||!unit)return;
  const scene=mountPackScene(root,unit);
+ if(!scene)unit.classList.add('is-2d');
  let pointer=null,startX=0,width=track.getBoundingClientRect().width,progress=0,done=false,raf=0;
+ const rotation=bindPackRotation(unit,track,scene,()=>done||pointer!==null||progress>0);
  const paint=()=>{raf=0;if(!unit.isConnected)return;scene?.progress(progress);unit.style.setProperty('--tear-progress',String(progress));unit.style.setProperty('--tear-pct',Math.round(progress*100)+'%');track.setAttribute('aria-valuenow',String(Math.round(progress*100)));track.setAttribute('aria-valuetext',Math.round(progress*100)+'% 已撕开')};
  const update=(p)=>{progress=p;if(!raf)raf=requestAnimationFrame(paint)};
  const message=t=>{if(hint)hint.textContent=t};
- const reset=()=>{progress=0;if(raf){cancelAnimationFrame(raf);raf=0}unit.classList.remove('is-tearing');paint();message('沿着卡包封口，向右划到底')};
- const complete=()=>{if(done)return;done=true;progress=1;if(raf){cancelAnimationFrame(raf);raf=0}paint();unit.classList.remove('is-tearing');unit.classList.add('is-torn');track.setAttribute('aria-disabled','true');message('封口已打开 · 灵感即将揭晓');const launch=handoff=>{if(unit.isConnected)onComplete(handoff);else handoff?.dispose?.()};if(scene)scene.open(launch);else if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)launch();else setTimeout(launch,460)};
- track.addEventListener('pointerdown',e=>{if(done||pointer!==null||e.button!==0||track.getAttribute('aria-disabled')==='true')return;e.preventDefault();pointer=e.pointerId;startX=e.clientX;width=track.getBoundingClientRect().width;unit.classList.add('is-tearing');message('继续向右划开封口');try{track.setPointerCapture(pointer)}catch{};update(0)});
+ const reset=()=>{progress=0;scene?.setTearing(false);if(raf){cancelAnimationFrame(raf);raf=0}unit.classList.remove('is-tearing');paint();message('沿着卡包封口，向右划到底')};
+ const complete=()=>{if(done)return;done=true;scene?.setTearing(true);progress=1;if(raf){cancelAnimationFrame(raf);raf=0}paint();unit.classList.remove('is-tearing');unit.classList.add('is-torn');track.setAttribute('aria-disabled','true');message('封口已打开 · 灵感即将揭晓');const launch=handoff=>{if(unit.isConnected)onComplete(handoff);else handoff?.dispose?.()};if(scene)scene.open(launch);else if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)launch();else setTimeout(launch,460)};
+ track.addEventListener('pointerdown',e=>{if(done||pointer!==null||rotation.active()||e.isPrimary===false||e.button!==0||track.getAttribute('aria-disabled')==='true')return;e.preventDefault();pointer=e.pointerId;scene?.setTearing(true);startX=e.clientX;width=track.getBoundingClientRect().width;unit.classList.add('is-tearing');message('继续向右划开封口');try{track.setPointerCapture(pointer)}catch{};update(0)});
  track.addEventListener('pointermove',e=>{if(done||e.pointerId!==pointer)return;update(tearProgress(startX,e.clientX,width))});
  track.addEventListener('pointerup',e=>{if(e.pointerId!==pointer||done)return;progress=tearProgress(startX,e.clientX,width);const p=pointer;pointer=null;try{if(track.hasPointerCapture(p))track.releasePointerCapture(p)}catch{};if(progress>=.9)complete();else reset()});
  const cancel=e=>{if(e.pointerId!==pointer)return;pointer=null;if(!done)reset()};
  track.addEventListener('pointercancel',cancel);track.addEventListener('lostpointercapture',cancel);
- track.addEventListener('keydown',e=>{if(done||pointer!==null||track.getAttribute('aria-disabled')==='true')return;if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;e.preventDefault();width=track.getBoundingClientRect().width;const next=e.key==='End'?1:e.key==='Home'?0:Math.max(0,Math.min(1,progress+(e.key==='ArrowRight'?.2:-.2)));update(next);if(next>=.99)complete();else if(next>0)message('继续向右划开封口');else reset()});
+ track.addEventListener('keydown',e=>{if(done||pointer!==null||rotation.active()||track.getAttribute('aria-disabled')==='true')return;if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;e.preventDefault();width=track.getBoundingClientRect().width;const next=e.key==='End'?1:e.key==='Home'?0:Math.max(0,Math.min(1,progress+(e.key==='ArrowRight'?.2:-.2)));if(next>0)scene?.setTearing(true);update(next);if(next>=.99)complete();else if(next>0)message('继续向右划开封口');else reset()});
 }
 
 // A single sequencer owns the five reveal moments, never showing a future card early.
