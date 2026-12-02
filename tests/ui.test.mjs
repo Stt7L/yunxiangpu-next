@@ -102,7 +102,7 @@ test('价格库内置 14 类使用不同图标；荣誉收藏可重温徽章',()
  h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/登录 \/ 注册/);assert.match(h.el('#app').innerHTML,/热爱收藏家/);assert.doesNotMatch(h.el('#app').innerHTML,/>NEXT</);
  assert.equal((h.el('#app').innerHTML.match(/data-action="edit-profile"/g)||[]).length,1);assert.match(h.el('#app').innerHTML,/<span class="profile-avatar"/);h.run("actions['edit-profile']()");assert.match(h.el('#overlay').innerHTML,/编辑个人资料/);h.run("closeOverlay(false)");
  h.run("openDetail(SEEDS.find(r=>r.steps.length).id);actions.cook({dataset:{id:overlay.id}});for(let i=0;i<30&&overlay.type==='cook';i++)actions['cook-next']()");
- assert.match(h.el('#overlay').innerHTML,/award-orbit-path/);assert.match(h.el('#overlay').innerHTML,/award-medal/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-gold/);
+ assert.match(h.el('#overlay').innerHTML,/award-orbit-bloom/);assert.match(h.el('#overlay').innerHTML,/award-orbit-halo/);assert.match(h.el('#overlay').innerHTML,/award-orbit-rim/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-orbit-path/);assert.match(h.el('#overlay').innerHTML,/award-medal/);assert.doesNotMatch(h.el('#overlay').innerHTML,/award-gold/);
  h.run("closeOverlay(false);openPage('me');actions['milestone-all']()");assert.match(h.el('#overlay').innerHTML,/荣誉收藏/);assert.match(h.el('#overlay').innerHTML,/milestone-entry/);
  h.run("actions['milestone-view']({dataset:{id:state.milestones[0].id}})");assert.match(h.el('#overlay').innerHTML,/返回荣誉收藏/);
  h.run("closeOverlay(false);actions['auth-open']()");assert.match(h.el('#overlay').innerHTML,/独立 HTML 支持访客模式/);
@@ -177,6 +177,15 @@ test('多组且有操作步骤的制作模式提供分组备料参考，不改�
  const h=harness();h.run("openEditor(parseRecipeText('蛋糕\\n蛋糕体：\\n鸡蛋2个\\n夹心：\\n糖15g\\n制作步骤\\n1. 混合\\n2. 烤熟'));actions['save-recipe']();actions.cook({dataset:{id:overlay.id}})");
  assert.match(h.el('#overlay').innerHTML,/备料清单 · 2 组/);assert.match(h.el('#overlay').innerHTML,/蛋糕体/);assert.match(h.el('#overlay').innerHTML,/夹心/);assert.equal((h.el('#overlay').innerHTML.match(/data-cook-index=/g)||[]).length,2);
  h.run("actions['cook-next']();actions['cook-next']()");assert.equal(h.run('state.milestones[0].stepCount'),2);
+});
+test('品牌副标题更新；删除配方保留二次确认，不再提示废弃的 Demo',()=>{
+ const h=harness();assert.match(h.el('#app').innerHTML,/<small>留住好味道<\/small>/);
+ h.run("openEditor(parseRecipeText('测试配方\\n鸡蛋2个'));actions['save-recipe']()");
+ const rid=h.run('state.recipes[0].id');assert.match(h.el('#overlay').innerHTML,/menu-action danger/);
+ h.run("actions['delete-recipe']({dataset:{id:"+JSON.stringify(rid)+"}})");assert.match(h.el('#overlay').innerHTML,/无法撤销/);assert.doesNotMatch(h.el('#overlay').innerHTML,/Demo/);assert.match(h.el('#overlay').innerHTML,/danger-solid/);
+ h.run("actions.close()");assert.equal(h.run('state.recipes.length'),1);
+ h.run("actions['delete-recipe']({dataset:{id:"+JSON.stringify(rid)+"}});actions['confirm-action']()");assert.equal(h.run('state.recipes.length'),0);
+ h.run("openPage('me')");assert.doesNotMatch(h.el('#app').innerHTML,/Demo/);
 });
 test('未上传封面时不借用同分类或其他食谱图片；所有封面入口遵循明确关联',()=>{
  const h=harness();
