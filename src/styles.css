@@ -571,3 +571,35 @@ body.modal-open #app{pointer-events:none}
 .home-intro>div:first-child,.page-heading>div,.profile-card>div{min-width:0}
 .recipe-note,.steps-list p,.dialog-heading,.ingredient-display>span:first-child,.detail-info strong{overflow-wrap:anywhere}
 @media (max-width:360px){.hero-copy p{white-space:normal}.ingredient-fields label span{white-space:normal;line-height:1.35}.page-heading{gap:8px}.page-heading>.btn{padding:10px;font-size:12px}.nav-item span{font-size:10px}}
+/* Recipe components retain their own ingredient lists and subtotals. */
+.ingredient-group-editors{display:grid;gap:16px;margin:0 0 14px}
+.ingredient-group-editor{min-width:0;border:1px solid #e0e8e3;border-radius:20px;padding:12px;background:#f7faf8}
+.ingredient-group-head,.ingredient-group-title{display:flex;align-items:center;gap:11px;min-width:0}
+.ingredient-group-head{margin:0 0 13px}
+.ingredient-group-number{flex:none;width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:#e1eee7;color:#316454;font-size:12px;font-weight:750;font-variant-numeric:tabular-nums}
+.ingredient-group-name{flex:1;min-width:0;display:grid;gap:3px}
+.ingredient-group-name label,.ingredient-group-title small{font-size:11px;font-weight:650;letter-spacing:.03em;color:#71877b}
+.ingredient-group-name input{display:block;width:100%;min-height:39px;border:1px solid transparent;padding:6px 8px;margin-left:-8px;background:transparent;color:#1b3027;font-weight:720;font-size:16px;border-radius:10px}
+.ingredient-group-name input:focus{background:#fff;border-color:#acd0be;outline:0}
+.ingredient-group-name input[aria-invalid=true]{border-color:#ba7559}
+.ingredient-group-editor .ingredient-edit{background:#fff;border-color:#e5e9e6;padding:10px}
+.ingredient-group-editor .ingredient-edit-head .ing-name{background:#f9faf9}
+.ingredient-group-editor .group-delete{flex:none;color:#839089}
+.ingredient-group-total{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:11px;border-top:1px solid #e1e8e3;font-size:12px;color:#687b70}
+.ingredient-group-total strong,.ingredient-group-subtotal{color:#315d4b;font-size:13px;font-variant-numeric:tabular-nums;text-align:right;flex:none}
+.ingredient-form-card .add-ingredient-group{color:#315d4b;border:1px dashed #a9bcb0;background:#f7faf8}
+.ingredient-move{display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid #edf0ee;margin-top:9px;padding-top:6px;font-size:11px;color:#7b817d}
+.ingredient-move select{min-width:0;min-height:32px;max-width:70%;width:auto;border:0;background:#f1f5f2;padding:5px 8px;border-radius:8px;font-size:12px;color:#3c5b4b}
+.ingredient-group-detail{border:1px solid #e6eae7;border-radius:16px;overflow:hidden;margin-top:12px}
+.ingredient-group-title{padding:13px 14px;background:#f0f6f2}
+.ingredient-group-title>div{flex:1;min-width:0}
+.ingredient-group-title h3{font-size:15px;line-height:1.4;color:#223c30;overflow-wrap:anywhere;margin-top:2px}
+.ingredient-group-rows{padding:0 14px 12px}
+.cook-ingredient-group{display:grid;gap:10px;margin-bottom:16px}
+.cook-ingredient-group>.ingredient-group-title{border:1px solid #e0e9e2;border-radius:15px}
+.cook-ingredient-reference{padding:14px;border:1px solid #e0e9e2;background:#f7faf8;border-radius:16px;margin-bottom:15px}
+.cook-ingredient-reference summary{font-weight:650;cursor:pointer;color:#315d4b}
+.cook-group-reference{margin-top:12px;border-radius:12px;background:#fff;overflow:hidden}
+.cook-group-reference>div{padding:9px 13px;display:flex;justify-content:space-between;gap:12px;font-size:13px;border-bottom:1px solid #f2f4f2;overflow-wrap:anywhere}
+.cook-group-reference>div strong{flex:none;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.ingredient-group-editor{padding:9px}.ingredient-group-editor .ingredient-edit{padding:9px}.ingredient-group-name input,.ingredient-move select{font-size:16px}.ingredient-group-title{padding:11px 10px;gap:8px}.ingredient-group-rows{padding:0 9px 10px}.ingredient-group-subtotal{font-size:12px}.ingredient-group-title h3{font-size:14px}}

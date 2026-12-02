@@ -31,12 +31,24 @@ export const money = val => '¥'+Math.max(0,Number(val)||0).toLocaleString('zh-C
 // Nonzero sub-cent amounts should not look like free ingredients.
 export const moneyRange=(min,max=min)=>min===null||min===undefined?'—':min===max||money(min)===money(max)?(min>0&&min<.005?'＜¥0.01':money(min)):money(min)+'–'+money(max).slice(1);
 export const displayQty = val => Number.isFinite(val)?Number(val.toFixed(3)).toString():'—';
-export const freshIngredient = () => ({id:id(),name:'',amount:'',unit:'克(g)',group:'食材',override:null});
+export const ingredientGroupName = value => String(value??'').normalize('NFKC').trim().slice(0,60)||'食材';
+// Keep the existing flat row representation (and legacy backups) while grouping
+// by label in source order. Each occurrence of the same ingredient stays separate.
+export function groupIngredients(rows=[]){
+ const groups=new Map();for(const [index,row] of rows.entries()){
+  if(!row||typeof row!=='object')continue;
+  const name=ingredientGroupName(row.group);
+  if(!groups.has(name))groups.set(name,{name,entries:[]});
+  groups.get(name).entries.push({row,index});
+ }
+ return [...groups.values()];
+}
+export const freshIngredient = (group='食材') => ({id:id(),name:'',amount:'',unit:'克(g)',group:ingredientGroupName(group),override:null});
 export const freshRecipe = () => ({id:id(),name:'',category:'其他',cover:'',ingredients:[freshIngredient()],steps:[],note:'',source:'',yieldCount:'',yieldUnit:'份',packaging:0,loss:0,sellingPrice:'',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
 function normalizeIngredient(item, group='食材'){
   if(Array.isArray(item)) item={name:item[0],amount:item[1],unit:item[2]};
   if(!item||typeof item!=='object') return null;
-  return {id:id(),name:String(item.name??item.n??'').trim(),amount:String(item.amount??item.qty??item.quantity??''),unit:unitName(item.unit),group:String(item.group??group),override:qty(item.override??item.overrideUnitPrice??item.unitPrice)};
+  return {id:id(),name:String(item.name??item.n??'').trim(),amount:String(item.amount??item.qty??item.quantity??''),unit:unitName(item.unit),group:ingredientGroupName(item.group??group),override:qty(item.override??item.overrideUnitPrice??item.unitPrice)};
 }
 export function normalizeRecipe(raw, opts={}){
   if(!raw||typeof raw!=='object')return null;
@@ -45,15 +57,15 @@ export function normalizeRecipe(raw, opts={}){
   if(Array.isArray(raw.ingredients)) {
     for(const item of raw.ingredients){if(item&&(Array.isArray(item.items)||Array.isArray(item.ingredients))){list.push(...(item.items||item.ingredients).map(x=>normalizeIngredient(x,item.name||item.title||'食材')))}else list.push(normalizeIngredient(item))}
   }else if(Array.isArray(raw.ingredientGroups||raw.groups)){
-    for(const g of raw.ingredientGroups||raw.groups){if(!g)continue;list.push(...(g.items||g.ingredients||g.ings||[]).map(x=>normalizeIngredient(x,g.name??g.title??'食材')))}
+    for(const g of raw.ingredientGroups||raw.groups){if(!g)continue;const items=g.items||g.ingredients||g.ings;if(Array.isArray(items))list.push(...items.map(x=>normalizeIngredient(x,g.name??g.title??'食材')))}
   }else if(Array.isArray(raw.ings))list=raw.ings.map(x=>normalizeIngredient(x));
   const steps=Array.isArray(raw.steps)?raw.steps.map(s=>typeof s==='string'?s:String(s?.text||s?.description||'')).filter(Boolean):String(raw.steps||'').split(/\r?\n/).filter(Boolean);
   const safeCover=String(raw.cover??raw.image??'');
-  return {id:safeId(opts.id||raw.id),name,category:String(raw.category??raw.c??'其他').slice(0,28),cover:opts.seed?'seed:'+raw.coverId:(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(safeCover)||/^seed:\d+$/.test(safeCover)?safeCover:''),ingredients:list.filter(x=>x&&x.name),steps,note:String(raw.note??raw.notes??''),source:String(raw.source??raw.sourceUrl??''),yieldCount:qty(raw.yieldCount??raw.servings??raw.yield)||'',yieldUnit:String(raw.yieldUnit||'份').slice(0,10),packaging:Math.max(0,num(raw.packaging)),loss:Math.min(100,Math.max(0,num(raw.loss))),sellingPrice:qty(raw.sellingPrice)??'',createdAt:String(raw.createdAt||new Date().toISOString()),updatedAt:String(raw.updatedAt||new Date().toISOString()),...(opts.seed?{seed:true}:{})};
+  return {id:safeId(opts.id||raw.id),name,category:String(raw.category??raw.c??'其他').slice(0,28),cover:opts.seed?'seed:'+raw.coverId:(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(safeCover)||/^seed:\d+$/.test(safeCover)?safeCover:''),ingredients:groupIngredients(list.filter(x=>x&&x.name)).flatMap(g=>g.entries.map(e=>e.row)),steps,note:String(raw.note??raw.notes??''),source:String(raw.source??raw.sourceUrl??''),yieldCount:qty(raw.yieldCount??raw.servings??raw.yield)||'',yieldUnit:String(raw.yieldUnit||'份').slice(0,10),packaging:Math.max(0,num(raw.packaging)),loss:Math.min(100,Math.max(0,num(raw.loss))),sellingPrice:qty(raw.sellingPrice)??'',createdAt:String(raw.createdAt||new Date().toISOString()),updatedAt:String(raw.updatedAt||new Date().toISOString()),...(opts.seed?{seed:true}:{})};
 }
 export const SEEDS=RAW_RECIPES.map(r=>normalizeRecipe(r,{id:r.id,seed:true})).filter(Boolean);
 // Additional exact equivalents, using existing, editable reference prices.
-const EXTRA_ALIASES={'咸蛋黄':'咸蛋黄（生腌）','糖霜':'糖霜/糖粉','酸奶':'酸奶（安慕希）','芝士片':'芝士片（安佳）','咖啡粉':'咖啡粉（速溶）','抹茶粉':'抹茶粉（烘焙级）','巧克力':'巧克力（烘焙）','花生油':'花生油（一级压榨）','大豆油':'大豆油（一级）','南瓜粉':'南瓜粉（烘焙）','核桃':'核桃仁','奶粉':'全脂奶粉','纯开心果酱':'开心果酱','开心果膏':'开心果酱','开心果仁碎':'开心果碎','碎开心果仁':'开心果碎','开心果碎仁':'开心果碎','黄柠檬汁':'柠檬汁','浓缩柠檬汁':'柠檬汁','西西里柠檬汁':'柠檬汁'};
+const EXTRA_ALIASES={'高粉':'高筋面粉','高筋粉':'高筋面粉','低筋粉':'低筋面粉','中筋粉':'中筋面粉','咸蛋黄':'咸蛋黄（生腌）','糖霜':'糖霜/糖粉','酸奶':'酸奶（安慕希）','芝士片':'芝士片（安佳）','咖啡粉':'咖啡粉（速溶）','抹茶粉':'抹茶粉（烘焙级）','巧克力':'巧克力（烘焙）','花生油':'花生油（一级压榨）','大豆油':'大豆油（一级）','南瓜粉':'南瓜粉（烘焙）','核桃':'核桃仁','奶粉':'全脂奶粉','纯开心果酱':'开心果酱','开心果膏':'开心果酱','开心果仁碎':'开心果碎','碎开心果仁':'开心果碎','开心果碎仁':'开心果碎','黄柠檬汁':'柠檬汁','浓缩柠檬汁':'柠檬汁','西西里柠檬汁':'柠檬汁'};
 const ALL_PRICE_ALIASES={...ALIASES,...EXTRA_ALIASES};
 const PRICE_ALIAS_KEYS=new Map(Object.entries(ALL_PRICE_ALIASES).map(([alias,target])=>[norm(alias),norm(target)]));
 const priceNameKey=name=>norm(name).replace(/(?:\(烘焙用\)|\(烘焙专用\)|\(食用\))$/,'');
@@ -120,14 +132,15 @@ export function ingredientCost(item,prices,recipe,factor=1){
 }
 export function recipeCosts(recipe,prices,factor=1){
   factor=Number.isFinite(Number(factor))&&factor>0?Number(factor):1;
-  const rows=(recipe.ingredients||[]).filter(x=>String(x.name||'').trim()).map(item=>ingredientCost(item,prices,recipe,factor));
+  const rows=groupIngredients((recipe.ingredients||[]).filter(x=>String(x.name||'').trim())).flatMap(g=>g.entries.map(({row})=>ingredientCost(row,prices,recipe,factor)));
   const raw=rows.reduce((sum,x)=>sum+(x.cost??0),0),rawMax=rows.reduce((sum,x)=>sum+(x.costMax??0),0);
   const missing=rows.filter(x=>x.cost===null),lossRate=Math.min(100,Math.max(0,num(recipe.loss)))/100;
   const loss=raw*lossRate,lossMax=rawMax*lossRate,packaging=Math.max(0,num(recipe.packaging))*factor;
   const total=raw+loss+packaging,totalMax=rawMax+lossMax+packaging;
   const count=qty(recipe.yieldCount),units=count&&count>0?count*factor:null;
   const perUnit=units?total/units:null,perUnitMax=units?totalMax/units:null,selling=qty(recipe.sellingPrice);
-  return {rows,missing,raw,rawMax,loss,lossMax,packaging,total,totalMax,units,perUnit,perUnitMax,hasRange:totalMax>total,approximate:rows.some(x=>x.approx&&x.cost!==null),complete:missing.length===0&&rows.length>0,margin:perUnit!==null&&selling>0?(selling-perUnitMax)/selling*100:null,marginMax:perUnit!==null&&selling>0?(selling-perUnit)/selling*100:null,profit:perUnit!==null&&selling!==null?selling-perUnitMax:null,profitMax:perUnit!==null&&selling!==null?selling-perUnit:null};
+  const groups=groupIngredients(rows).map(g=>({...g,raw:g.entries.reduce((s,{row})=>s+(row.cost??0),0),rawMax:g.entries.reduce((s,{row})=>s+(row.costMax??0),0),missing:g.entries.filter(({row})=>row.cost===null).length}));
+  return {rows,groups,missing,raw,rawMax,loss,lossMax,packaging,total,totalMax,units,perUnit,perUnitMax,hasRange:totalMax>total,approximate:rows.some(x=>x.approx&&x.cost!==null),complete:missing.length===0&&rows.length>0,margin:perUnit!==null&&selling>0?(selling-perUnitMax)/selling*100:null,marginMax:perUnit!==null&&selling>0?(selling-perUnit)/selling*100:null,profit:perUnit!==null&&selling!==null?selling-perUnitMax:null,profitMax:perUnit!==null&&selling!==null?selling-perUnit:null};
 }
 // Recipe text accepts ordinary baking shorthand as well as headed or numbered lists.
 // A quantity range is kept as a range, not silently rounded to a guessed amount.
@@ -144,6 +157,13 @@ export function normalizeOCRText(value){
  // OCR engines insert spaces between Chinese characters. Preserve English words,
  // line breaks, decimals and all source quantities for the user's verification.
  return String(value??'').replace(/\r\n?/g,'\n').replace(/[\u200B\uFEFF]/g,'').replace(/(\p{Script=Han})[ \t]+(?=\p{Script=Han})/gu,'$1').split('\n').map(s=>s.trim()).join('\n').trim();
+}
+// Only normalise well-established OCR character confusions in food terms.
+// Never silently "correct" a number, decimal or unit from an image.
+export function normalizeOCRRecipeText(value){
+ return normalizeOCRText(value)
+  .replace(/奶酷(?=包|酱|着|桨|[：:（(\s\d]|$)/gm,'奶酪')
+  .replace(/奶酪[着桨](?=\s*[:：(\[（]|$)/gm,'奶酪酱');
 }
 const importKnownNames=new Set([...PRICE_SEEDS.map(p=>p.name),...REFERENCE_PRICE_ADDITIONS.map(p=>p.name),...Object.keys(ALL_PRICE_ALIASES)].map(norm));
 const importTimeOrTemp=/(?:\d+(?:\.\d+)?\s*(?:℃|°(?:[CF])?|摄氏度|华氏度|度|分钟|小时|秒钟|秒|mins?\b|hrs?\b|h\b|s\b)|^(?:上下火|上火|下火|烤箱预热|预热烤箱))/i;
@@ -175,26 +195,97 @@ function importIngredientLine(raw,group='食材'){
 }
 const importSection=/^(?:[【\[]\s*)?(食材(?:清单|列表)?|原料(?:清单|列表)?|材料(?:清单|列表)?|配料(?:表)?|配方|用料|制作(?:过程|步骤|方法)?|做法|步骤|烹饪(?:步骤)?|操作(?:步骤)?|备注|小贴士|提示|注意事项|温馨提示|tips?)\s*(?:[】\]])?(?:\s*[:：]\s*(.*))?$/i;
 const importNumbered=/^(?:(?:步骤\s*)?\d+(?:[、)）]|[.．](?!\d))|第[一二三四五六七八九十\d]+步[:：]?|[①②③④⑤⑥⑦⑧⑨⑩])\s*/;
+// Named component headings can be short (面团 / 馅料 / A组), bracketed,
+// prefixed with 食材清单一, or carry an output hint such as （可做6个）.
+// A look-ahead to actual ingredient rows prevents arbitrary prose from becoming a group.
+const importGroupPrefix=/^(?:食材(?:清单|列表)?|原料(?:清单|列表)?|材料(?:清单|列表)?|配料(?:表)?|用料|分组)(?:\s*[一二三四五六七八九十\dA-Z]+)?\s*[:：]\s*(.+)$/i;
+const importComponent=/(?:面团|面糊|面包体|蛋糕体|蛋糕胚|蛋糕坯|饼底|塔底|塔皮|酥皮|饼皮|派皮|外皮|内馅|馅料|夹心|馅|酱|酱料|乳霜|奶油霜|卡仕达|糖浆|糖液|淋面|镜面|装饰|表面|撒面|裱花|辅料|主料|调料|蘸料|材料|原料|用料|食材|配料|部分|组|液种|中种|汤种|烫种|老面|预拌粉|酥粒|酥顶)$/;
+const importGenericComponent=/^(?:面团|面糊|面包体|蛋糕体|蛋糕胚|蛋糕坯|饼底|塔底|塔皮|酥皮|饼皮|派皮|外皮|内馅|馅料|夹心|馅|酱料|糖浆|淋面|装饰|表面|辅料|主料|调料|材料|原料|食材|配料|[A-Z\d一二三四五六七八九十]+组)$/i;
+const importNoise=/^(?:#|＃|大家都在搜|共\s*\d+\s*条评论|展开(?:全文|更多|评论)|收起(?:全文|评论)|编辑于|发布于|点赞|不喜欢|让大家听到你的声音|回复(?:\s|$)|作者\s*$|[\d:：%.\s]+$)/;
+const stripImportDecoration=value=>String(value).trim().replace(/^(?:[\s•·*—\-]+|[\p{Extended_Pictographic}\uFE0F\u200D]+)+/u,'').trim();
+const importList=line=>{const parts=line.split(/[，,、；;]/).map(s=>s.trim()).filter(Boolean);return parts.length&&parts.every(s=>importIngredientLine(s))?parts:null};
+function importYield(raw){
+ const line=importNormalize(raw);
+ const m=line.match(/^(.*?)(?:\s*[（(]\s*)((?:(?:可做|可制作|可出|出品|约|共)\s*)?(\d+)\s*(个|份|块|杯|条|盒|盘)(?:\s*(?:的?量|份量|用量|左右))?)\s*[）)]\s*$/);
+ const plain=line.match(/^(?:可做|可制作|可出|出品|份量|产量)\s*[:：]?\s*(\d+)\s*(个|份|块|杯|条|盒|盘)(?:左右)?$/);
+ return m?{head:m[1].trim(),count:+m[3],unit:m[4]}:plain?{head:'',count:+plain[1],unit:plain[2]}:null;
+}
+function importGroupHeading(raw,next,seenContent,title,mode){
+ const line=stripImportDecoration(importNormalize(raw)).replace(importNumbered,'').trim();
+ if(!line||importTimeOrTemp.test(line)||importActionLead.test(line)||importNoise.test(line)||importIngredientLine(line))return null;
+ const y=importYield(line),base=(y?.head??line).trim(),bracket=/^[【\[][^】\]]+[】\]]\s*[:：]?$/.test(base);
+ let value=base.replace(/^[【\[]|[】\]](?=\s*[:：]?$)/g,'').trim();
+ const pref=value.match(importGroupPrefix);
+ if(pref)value=pref[1].trim();
+ let inline='',colon=value.match(/^(.+?)\s*[:：]\s*(.*)$/);
+ if(colon){value=colon[1].trim();inline=colon[2].trim()}
+ else value=value.replace(/[:：]$/,'').trim();
+ const rest=inline&&importList(inline);
+ if(inline&&!rest)return null;
+ const hasRows=!!rest||!!next;
+ const explicit=!!pref||bracket||!!colon||!!y;
+ if(!hasRows||!importSimpleName(value)||value.length>36||/[|｜#]/.test(value)||(!explicit&&(!importComponent.test(value)||importKnownNames.has(norm(value)))))return null;
+ if(mode==='steps'&&!explicit)return null;
+ // A plain first recipe title is not a component. Strong headings may introduce
+ // a named first list; the recipe name is inferred separately.
+ if(!explicit&&!seenContent&&!title&&!importGenericComponent.test(value))return null;
+ return {name:ingredientGroupName(value),inline:rest||[],yield:y};
+}
 export function parseRecipeText(text){
- const lines=String(text||'').replace(/\r/g,'').split('\n').map(l=>l.trim().replace(/^[\s•·*—\-]+/,'').trim()).filter(Boolean);
- const result=freshRecipe();result.ingredients=[];let title='',mode='auto',group='食材',seenContent=false,steps=[],unrecognized=[];
- for(let raw of lines){
-  // Explicit blocks are authoritative but a recipe need not contain any headings.
-  const section=raw.match(importSection);
-  if(section){const kind=section[1],content=(section[2]||'').trim();
-   mode=/^(?:备注|小贴士|提示|注意事项|温馨提示|tips?)/i.test(kind)?'notes':/^(?:制作|做法|步骤|烹饪|操作)/.test(kind)?'steps':'ingredients';
-   if(mode==='ingredients')group='食材';if(!content||mode==='notes')continue;raw=content;
-  }
+ const lines=normalizeOCRText(text).split('\n').map(stripImportDecoration).filter(Boolean);
+ const result=freshRecipe();result.ingredients=[];let title='',mode='auto',group='食材',seenContent=false,steps=[],unrecognized=[],namedGroup=false;
+ const hasFollowingRows=i=>{
+  for(let j=i+1;j<Math.min(lines.length,i+4);j++){
+   const next=lines[j].replace(importNumbered,'').trim();
+   if(importNoise.test(next))continue;
+   if(importList(next))return true;
+   const s=next.match(importSection);if(s&&/^(?:食材|原料|材料|配料|用料)/.test(s[1])&&!s[2])continue;
+   return false;
+  }return false;
+ };
+ for(let i=0;i<lines.length;i++){
+  let raw=lines[i];
+  if(importNoise.test(raw)||/[\s（(]作者[）)]?$/.test(raw)||/^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|[\u2000-\u206F]*\d+\s*分钟前)/.test(raw))continue;
   const url=raw.match(/https?:\/\/[^\s，。；]+/i);if(url){
    result.source=url[0];raw=raw.replace(url[0],'').replace(/^(?:来源|链接|参考|原文|食谱链接)\s*[:：]?\s*$/,'').trim();if(!raw)continue;
   }
-  if(/^(?:备注|小贴士|注意事项|温馨提示|提示|tips?\b)/i.test(raw)){mode='notes';continue}
-  if(mode==='notes')continue;
   const explicitTitle=raw.match(/^(?:配方名称|食谱名称|配方名|食谱名|食谱|标题|菜名)\s*[:：]\s*(.+)$/);
   if(explicitTitle){title=explicitTitle[1].trim().slice(0,120);continue}
+  const section=raw.match(importSection);
+  if(section){const kind=section[1],content=(section[2]||'').trim();
+   mode=/^(?:备注|小贴士|提示|注意事项|温馨提示|tips?)/i.test(kind)?'notes':/^(?:制作|做法|步骤|烹饪|操作)/.test(kind)?'steps':'ingredients';
+   if(mode==='notes')continue;
+   // Generic headers can appear inside a named subsection without clearing it.
+   if(!content)continue;
+   // "食材：面团" is a heading; "食材：鸡蛋2个" remains a normal list.
+   if(mode==='steps'||importList(content)){raw=content}else if(mode==='ingredients'&&!hasFollowingRows(i)){raw=content}
+  }
+  if(/^(?:备注|小贴士|注意事项|温馨提示|提示|tips?\b)/i.test(raw)){mode='notes';continue}
+  if(mode==='notes')continue;
+  // Common recipe captions: title | short description | tutorial. Never treat
+  // the entire social-media caption as an ingredient or as a group name.
+  if(!result.ingredients.length&&/[|｜]/.test(raw)){
+   const head=raw.split(/[|｜]/)[0].trim();
+   if(importSimpleName(head)&&!importIngredientLine(head)){title=head.slice(0,120);continue}
+  }
+  const heading=importGroupHeading(raw,hasFollowingRows(i),seenContent,title,mode);
+  if(heading){
+   if(!namedGroup&&result.ingredients.length&&title&&group==='食材'&&heading.name!==title)
+    for(const row of result.ingredients)if(row.group==='食材')row.group=ingredientGroupName(title);
+   group=heading.name;namedGroup=true;mode='ingredients';
+   if(!result.ingredients.length&&(!title||heading.yield&&!importGenericComponent.test(group)&&!title.includes(group))&&!importGenericComponent.test(group))title=group;
+   if(heading.yield&&!result.ingredients.length&&!result.yieldCount){result.yieldCount=heading.yield.count;result.yieldUnit=heading.yield.unit}
+   if(heading.inline.length){result.ingredients.push(...heading.inline.map(s=>importIngredientLine(s,group)));seenContent=true}
+   continue;
+  }
   const numbered=importNumbered.test(raw);
   const line=raw.replace(importNumbered,'').trim();if(!line)continue;
-  const normalized=importNormalize(line);
+  const normalized=importNormalize(line),yieldInfo=importYield(normalized);
+  if(yieldInfo&&!yieldInfo.head){if(!result.yieldCount){result.yieldCount=yieldInfo.count;result.yieldUnit=yieldInfo.unit}continue}
+  if(yieldInfo&&!result.ingredients.length&&!result.yieldCount&&!importIngredientLine(normalized)){
+   if(yieldInfo.head&&!title&&importSimpleName(yieldInfo.head))title=yieldInfo.head;
+   result.yieldCount=yieldInfo.count;result.yieldUnit=yieldInfo.unit;continue;
+  }
   if(mode==='steps'||importTimeOrTemp.test(normalized)||importActionLead.test(normalized)){
    steps.push(line);seenContent=true;if(mode==='ingredients')mode='auto';continue;
   }
@@ -207,17 +298,18 @@ export function parseRecipeText(text){
   const ingredient=importIngredientLine(line,group);
   if(ingredient){result.ingredients.push(ingredient);seenContent=true;continue}
   if(numbered||importActionBody.test(normalized)){steps.push(line);seenContent=true;if(mode==='ingredients')mode='auto';continue}
-  if(importSimpleName(normalized)&&(mode==='ingredients'||importKnownNames.has(norm(normalized)))){
-   result.ingredients.push({...freshIngredient(),name:normalized,group});seenContent=true;continue;
+  // A line with no quantity is accepted only if it is a known ingredient.
+  // Uncertain headings / social metadata are reviewed rather than turned into food.
+  if(importSimpleName(normalized)&&importKnownNames.has(norm(normalized))){
+   result.ingredients.push({...freshIngredient(group),name:normalized});seenContent=true;continue;
   }
-  if(!title&&!seenContent&&mode==='auto'&&normalized.length<=48&&importSimpleName(normalized)&&!/[，,。！？!?]/.test(normalized)){
+  if(!title&&!result.ingredients.length&&mode==='auto'&&normalized.length<=48&&importSimpleName(normalized)&&!/[，,。！？!?]/.test(normalized)){
    title=line.slice(0,120);continue;
   }
-  // Preserve ambiguous input for review, but never write to the user's notes.
   unrecognized.push(raw);
  }
  result.name=title;result.steps=steps;result.note='';result.unrecognized=unrecognized;
- result.category=/曲奇|桃酥|饼干/.test(title)?'饼干':/慕斯/.test(title)?'慕斯':/蛋糕|布朗尼|芝士|戚风|巴斯克/.test(title)?'蛋糕':/面包|吐司|可颂/.test(title)?'面包':/奶茶|咖啡|饮品/.test(title)?'饮品':'其他';
+ result.category=/曲奇|桃酥|饼干/.test(title)?'饼干':/慕斯/.test(title)?'慕斯':/面包|吐司|可颂|奶酪包|餐包|甜包|排包|贝果|菠萝包/.test(title)?'面包':/蛋糕|布朗尼|芝士|戚风|巴斯克/.test(title)?'蛋糕':/奶茶|咖啡|饮品/.test(title)?'饮品':'其他';
  if(!result.ingredients.length)result.ingredients=[freshIngredient()];
  return result;
 }

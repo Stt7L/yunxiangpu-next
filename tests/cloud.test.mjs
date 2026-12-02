@@ -64,3 +64,9 @@ test('共享 SQL：真实 auth.uid 与已验证邮箱校验，普通用户只有
  assert.match(sql,/auth\.users[\s\S]*auth\.uid\(\)[\s\S]*1368792662@qq\.com[\s\S]*email_confirmed_at is not null/);
  assert.match(sql,/enable row level security/);assert.match(sql,/for select to anon, authenticated using \(true\)/);assert.match(sql,/for insert to authenticated with check \(\(select public\.yunxiangpu_next_is_admin\(\)\)\)/);assert.match(sql,/for update to authenticated using \(\(select public\.yunxiangpu_next_is_admin\(\)\)\)/);assert.doesNotMatch(sql,/grant (?:insert|update|delete)[^;]+ to anon/);
 });
+test('分组配方在云端工作区再加载时保留组名、行及用量',async()=>{
+ const a=setup();await a.w.attach(uidA);const snapshot=defaultState();
+ snapshot.recipes=[{id:'group-r',name:'雪山奶酪包',ingredients:[{name:'糖',amount:'30',group:'面团',unit:'g'},{name:'糖',amount:'15',group:'奶酪酱',unit:'g'}],steps:[]}];
+ assert.ok(a.w.edit(snapshot));assert.equal(await a.w.flush(),true);a.w.detach();const b=setup(a.transport,makeStorage());await b.w.attach(uidA);
+ assert.deepEqual(b.state.recipes[0].ingredients.map(x=>[x.group,x.name,x.amount]),[['面团','糖','30'],['奶酪酱','糖','15']]);b.w.detach();
+});

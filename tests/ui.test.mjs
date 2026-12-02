@@ -135,3 +135,25 @@ test('灵感卡包必须完成封口手势才抽取，再开一包重新封装',
  h.run("actions['pack-again']()");assert.match(h.el('#overlay').innerHTML,/pack-tear-track/);assert.deepEqual(JSON.parse(h.run('JSON.stringify(packDeckIds)')),first);
  h.run("actions['pack-tear']()");const next=JSON.parse(h.run('JSON.stringify(packDeckIds)'));assert.equal(next.length,5);assert.ok(next.every(id=>!first.includes(id)));assert.equal(h.run('state.recipes.length'),0);
 });
+test('多组食材从导入、编辑、保存到批量换算与自由制作',()=>{
+ const h=harness();h.run("actions['open-text-import']()");h.el('#pasteInput').value='雪山奶酪包：（可做6个）\n高粉300g\n糖30g\n奶酪酱：（6个的量）\n奶油奶酪120g\n糖15g';
+ h.run("actions['parse-text']()");assert.equal(h.run('draftIngredientGroups().length'),2);assert.match(h.el('#overlay').innerHTML,/value="雪山奶酪包"/);assert.match(h.el('#overlay').innerHTML,/value="奶酪酱"/);
+ h.run("updateDraftGroupNames({dataset:{groupName:'1'},value:'奶酪夹心'},true)");assert.equal(h.run("draftIngredientGroups()[1].name"),'奶酪夹心');
+ h.run("actions['add-ingredient']({dataset:{index:'1'}})");assert.equal(h.run("draftIngredientGroups()[1].entries.length"),3);
+ h.run("draft.ingredients.at(-1).name='淡奶油';draft.ingredients.at(-1).amount='110';actions['add-ingredient-group']()");
+ assert.equal(h.run("draftIngredientGroups().length"),3);h.run("updateDraftGroupNames({dataset:{groupName:'2'},value:'装饰'},true)");
+ h.run("const moved=draft.ingredients.find(x=>x.name==='淡奶油');moveDraftIngredient({dataset:{id:moved.id},value:'2'})");
+ assert.equal(h.run("draftIngredientGroups()[2].entries.some(({row})=>row.name==='淡奶油')"),true);
+ h.run("actions['save-recipe']()");assert.equal(h.run('overlay.type'),'detail');assert.equal(h.run('state.recipes[0].ingredients.length'),5);
+ const body=h.el('#overlay').innerHTML;assert.equal((body.match(/class="ingredient-group-detail"/g)||[]).length,3);assert.match(body,/奶酪夹心/);assert.match(body,/装饰/);
+ h.run("actions['factor-plus']()");assert.equal(h.run('overlay.factor'),1.5);assert.match(h.el('#overlay').innerHTML,/食材清单 3/);
+ h.run("actions['add-shopping']({dataset:{id:overlay.id}})");assert.equal(h.run("state.shopping.find(x=>x.name==='糖').amount"),67.5);
+ h.run("actions.cook({dataset:{id:overlay.id}})");assert.equal((h.el('#overlay').innerHTML.match(/class="cook-ingredient-group"/g)||[]).length,3);assert.equal((h.el('#overlay').innerHTML.match(/data-cook-index=/g)||[]).length,5);
+ for(let i=0;i<6;i++)h.run("actions['cook-next']()");
+ assert.equal(h.run('overlay.type'),'milestone');assert.equal(h.run('state.milestones[0].ingredientCount'),5);
+});
+test('多组且有操作步骤的制作模式提供分组备料参考，不改变步骤完成逻辑',()=>{
+ const h=harness();h.run("openEditor(parseRecipeText('蛋糕\\n蛋糕体：\\n鸡蛋2个\\n夹心：\\n糖15g\\n制作步骤\\n1. 混合\\n2. 烤熟'));actions['save-recipe']();actions.cook({dataset:{id:overlay.id}})");
+ assert.match(h.el('#overlay').innerHTML,/备料清单 · 2 组/);assert.match(h.el('#overlay').innerHTML,/蛋糕体/);assert.match(h.el('#overlay').innerHTML,/夹心/);assert.equal((h.el('#overlay').innerHTML.match(/data-cook-index=/g)||[]).length,2);
+ h.run("actions['cook-next']();actions['cook-next']()");assert.equal(h.run('state.milestones[0].stepCount'),2);
+});

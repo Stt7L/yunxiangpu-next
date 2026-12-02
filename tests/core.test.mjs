@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SEEDS, STORAGE_KEY, defaultState, readState, writeState, freshRecipe, normalizeRecipe, normalizePrice, lookupPrice, itemUnitPrice, parseRecipeText, quantityRange, normalizeOCRText, formatIngredientAmount, moneyRange, recipeCosts, qty, addToShopping, parseBackup, mergeBackup, backupState } from '../src/core.js';
+import { SEEDS, STORAGE_KEY, defaultState, readState, writeState, freshRecipe, groupIngredients, normalizeRecipe, normalizePrice, lookupPrice, itemUnitPrice, parseRecipeText, quantityRange, normalizeOCRText, normalizeOCRRecipeText, formatIngredientAmount, moneyRange, recipeCosts, qty, addToShopping, parseBackup, mergeBackup, backupState } from '../src/core.js';
 import {ALIASES} from '../src/seed-data.js';
 const p=(name,unit,unitPrice,yuanPerKg=null)=>normalizePrice({name,unit,unitPrice,yuanPerKg,kind:unit==='个'?'piece':'weight'});
 const recipe=()=>normalizeRecipe({name:'测试芝士蛋糕',category:'蛋糕',ingredients:[{name:'面粉',amount:200,unit:'g'},{name:'牛奶',amount:100,unit:'ml'},{name:'鸡蛋',amount:2,unit:'个'}],steps:['混匀','烤制'],yieldCount:4,packaging:2,loss:10,sellingPrice:8});
@@ -85,4 +85,35 @@ test('价格通用匹配、单位换算、区间、近似换算以及用户价�
  const old=backupState(s);old.priceCatalogRevision=2;old.prices=old.prices.filter(x=>!['开心果酱','开心果碎','柠檬汁'].includes(x.name));old.prices.push({...lookupPrice('开心果碎',p),name:'开心果仁碎',unitPrice:77,yuanPerKg:77});const upgraded=readState({getItem(){return JSON.stringify(old)}});
  assert.equal(lookupPrice('开心果碎',upgraded.prices).unitPrice,77);assert.ok(lookupPrice('开心果酱',upgraded.prices));assert.ok(lookupPrice('柠檬汁',upgraded.prices));assert.equal(upgraded.priceCatalogRevision,3);
  assert.equal(normalizeOCRText('奶 油 奶 酪 125 g\nChicken breast 20g\n糖 40-45'), '奶油奶酪 125 g\nChicken breast 20g\n糖 40-45');
+});
+test('截图原文包含两套独立食材与产量，重复糖保留且采购自动合并',()=>{
+ const text='15:03\n大家都在搜：雪山包详细做法和配方教程\n共 42 条评论\n小来来来了 作者\n雪山奶酪包 | 奶香浓郁口感丰富 | 附教程\n🏔️ 雪山奶酪包：（可做6个）\n高粉300g\n糖30g\n酵母3g\n炼乳30g\n牛奶190g\n黄油20g\n盐3g\n🍞 奶酪酱：（6个的量）\n奶油奶酪 120g\n糖 15g\n淡奶油 110g\n#烘焙 #美食日常\n编辑于 2024-12-05 19:27 河南';
+ const r=parseRecipeText(text);assert.equal(r.name,'雪山奶酪包');assert.equal(r.category,'面包');assert.equal(r.yieldCount,6);assert.equal(r.yieldUnit,'个');assert.equal(r.note,'');
+ const groups=groupIngredients(r.ingredients);assert.deepEqual(groups.map(g=>[g.name,g.entries.length]),[['雪山奶酪包',7],['奶酪酱',3]]);
+ assert.deepEqual(groups.map(g=>g.entries.map(({row})=>[row.name,row.amount])),[[['高粉','300'],['糖','30'],['酵母','3'],['炼乳','30'],['牛奶','190'],['黄油','20'],['盐','3']],[['奶油奶酪','120'],['糖','15'],['淡奶油','110']]]);
+ const s=defaultState(),c=recipeCosts(r,s.prices,2);assert.equal(c.groups.length,2);assert.equal(c.units,12);assert.ok(Math.abs(c.groups.reduce((a,g)=>a+g.raw,0)-c.raw)<1e-8);assert.equal(c.complete,false);assert.deepEqual(c.missing.map(x=>x.name),['酵母']);assert.equal(lookupPrice('高粉',s.prices).name,'高筋面粉');
+ addToShopping(s,r,2);assert.equal(s.shopping.find(x=>x.name==='糖').amount,90);assert.equal(s.shopping.length,9);
+ s.recipes=[normalizeRecipe(r)];const reloaded=readState({getItem:()=>JSON.stringify(s)});assert.deepEqual(groupIngredients(reloaded.recipes[0].ingredients).map(g=>[g.name,g.entries.length]),[['雪山奶酪包',7],['奶酪酱',3]]);
+ const backup=parseBackup(backupState(s));assert.deepEqual(backup.recipes[0].ingredients.map(x=>x.group),s.recipes[0].ingredients.map(x=>x.group));
+ assert.equal(mergeBackup(mergeBackup(defaultState(),backup).state,backup).imported,0);
+});
+test('通用分组标题、行内清单、OCR中文间隙、含步骤和备注均独立',()=>{
+ const r=parseRecipeText(normalizeOCRText('巧 克 力 蛋 糕\n食 材 清 单 一：蛋 糕 体\n鸡蛋2个\n低 粉80g\n【夹 心】\n巧克力60g\n糖15g\n淋面：淡奶油100g，糖10g\n制作步骤\n1. 混合均匀\n2. 150度25分钟\n备注：冷藏'));
+ assert.equal(r.name,'巧克力蛋糕');assert.deepEqual(groupIngredients(r.ingredients).map(g=>[g.name,g.entries.length]),[['蛋糕体',2],['夹心',2],['淋面',2]]);assert.deepEqual(r.steps,['混合均匀','150度25分钟']);assert.equal(r.note,'');
+ const noTitle=parseRecipeText('面团\n高粉300g\n糖30g\n馅料\n黄油20g\n糖15g\n烤箱预热180℃');assert.equal(noTitle.name,'');assert.deepEqual(groupIngredients(noTitle.ingredients).map(g=>g.name),['面团','馅料']);assert.deepEqual(noTitle.steps,['烤箱预热180℃']);
+ const explicit=parseRecipeText('雪山奶酪包\n食材清单一：雪山奶酪包\n高粉300g\n食材清单二：奶酪酱\n奶油奶酪120g');assert.deepEqual(groupIngredients(explicit.ingredients).map(g=>g.name),['雪山奶酪包','奶酪酱']);
+ const flat=parseRecipeText('巴斯克芝士蛋糕\n食材\n奶油奶酪125\n糖30\n150度20分钟');assert.deepEqual(groupIngredients(flat.ingredients).map(g=>g.name),['食材']);assert.deepEqual(flat.steps,['150度20分钟']);
+});
+test('旧版结构、嵌套备份和无效分组名兼容；组间相同材料按独立行计价',()=>{
+ const nested=normalizeRecipe({name:'分组配方',ingredientGroups:[{name:'面团',items:[['糖',30,'g'],['高粉',300,'g']]},{name:'奶酪酱',items:[['糖',15,'g'],['奶油奶酪',120,'g']]}]});
+ assert.deepEqual(groupIngredients(nested.ingredients).map(g=>[g.name,g.entries.length]),[['面团',2],['奶酪酱',2]]);
+ const legacy=normalizeRecipe({name:'旧配方',ingredients:[['糖',30,'g'],{name:'高粉',amount:'40',group:' '}]});assert.equal(groupIngredients(legacy.ingredients)[0].name,'食材');
+ const unknown=normalizeRecipe({name:'待补',ingredients:[{name:'新材料',amount:1,group:'装饰'},{name:'糖',amount:'10-20',group:'主体'}]});const c=recipeCosts(unknown,defaultState().prices);assert.equal(c.groups[0].missing,1);assert.ok(c.groups[1].rawMax>c.groups[1].raw);
+});
+
+test('OCR词形校正保持数字原样，分组标题仍可识别',()=>{
+ const o=normalizeOCRRecipeText('雪山奶酷包 : (可做 6 个 )\n高粉 300g\n奶酷着 : (6 个的量 )\n奶油奶酷 120g\n糖 15g\n炼乳 309g');
+ assert.match(o,/雪山奶酪包/);assert.match(o,/奶酪酱/);assert.match(o,/奶油奶酪 120g/);assert.match(o,/炼乳 309g/);
+ const r=parseRecipeText(o);assert.deepEqual(groupIngredients(r.ingredients).map(g=>g.name),['雪山奶酪包','奶酪酱']);assert.equal(r.ingredients.at(-1).amount,'309');
+ const plain=parseRecipeText('测试面包\n可做6个\n高粉300g\n糖30g');assert.equal(plain.yieldCount,6);assert.equal(plain.ingredients.length,2);
 });
