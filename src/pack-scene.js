@@ -133,88 +133,40 @@ void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=textu
   color+=vec3(.23,.16,.055)*energy*middle;
  }
  if(uKind>2.5&&uKind<4.5){float grazing=1.-abs(dot(n,eye));float sweep=vUV.x*.76+vUV.y*.42-(uTime*1.46-.23);float foil=exp(-sweep*sweep*130.)*grazing;vec3 sheen=mix(vec3(.43,.85,.74),vec3(.86,.75,.95),vUV.x);color=tex.rgb*(.91+.10*diffuse)+sheen*foil*.14+vec3(.94,.88,.74)*spec*.045;}
- gl_FragColor=vec4(color,uOpacity);
+ gl_FragColor=vec4(clamp(color,0.,1.)*uOpacity,uOpacity);
 }`;
-// Optical bloom, not smoke: a single coherent upward light field and a local horizontal lens flare.
-// Both passes derive their origin, direction and width from the projected, physically opened lip.
-const pkSealGlowV=`
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-attribute vec2 aUV;
-uniform vec2 uViewport,uOffset,uRotate;
-uniform vec3 uMove;
-uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread,uPass;
-void main(){
- // The near-zero outer falloff fits inside this generous bound across phone and desktop.
- vec2 p=vec2(uCenter+(aUV.x-.5)*(uWidth+uSpread*5.4+1.65),1.218+(uPass>.5?mix(-.70,.70,aUV.y):mix(-.74,uHeight*1.48+.38,aUV.y)))+uMove.xy;
- gl_Position=vec4((p*uScale+uOffset)*2./uViewport,0.,1.);
-}`;
-const pkSealGlowF=`
-#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-uniform vec2 uViewport,uOffset,uRotate;
-uniform vec3 uMove;
-uniform float uScale,uRoll,uCenter,uWidth,uHeight,uSpread,uPower,uTime,uPass;
-float bell(float x){return exp(-x*x);}
-vec2 projectLip(vec3 p){
- float cx=cos(uRotate.x),sx=sin(uRotate.x),cy=cos(uRotate.y),sy=sin(uRotate.y),cz=cos(uRoll),sz=sin(uRoll);
- p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);
- p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy);
- p=vec3(p.x*cz-p.y*sz,p.x*sz+p.y*cz,p.z)+uMove;
- return p.xy/(1.-p.z/8.);
+// Keep translucent illumination out of the WebGL framebuffer. Safari/iOS GPU
+// compositors can misrender the old transparent shader quad as a solid yellow patch.
+// This independent, premultiplied Canvas2D layer follows the actual projected opening.
+export function packLightProjection(light,pose,scale,offset,width,height){
+ const [pitch,yaw]=pose.rot||[0,0],[mx,my,mz]=pose.move||[0,0,0],roll=pose.roll||0;
+ const cx=Math.cos(pitch),sx=Math.sin(pitch),cy=Math.cos(yaw),sy=Math.sin(yaw),cr=Math.cos(roll),sr=Math.sin(roll);
+ const project=x=>{const y=1.218,z=.12,yy=y*cx-z*sx,zz=y*sx+z*cx,xx=x*cy+zz*sy,depth=-x*sy+zz*cy+mz,w=1-depth/8;
+  return [width/2+offset[0]+(xx*cr-yy*sr+mx)*scale/w,height/2-offset[1]-(xx*sr+yy*cr+my)*scale/w]};
+ const a=project(light.center-light.width/2),b=project(light.center+light.width/2);
+ return {x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,span:Math.hypot(b[0]-a[0],b[1]-a[1]),angle:Math.atan2(b[1]-a[1],b[0]-a[0])};
 }
-void main(){
- vec2 samplePos=(gl_FragCoord.xy-uViewport*.5-uOffset)/uScale;
- vec2 a=projectLip(vec3(uCenter-uWidth*.5,1.218,.12)),b=projectLip(vec3(uCenter+uWidth*.5,1.218,.12));
- vec2 axis=b-a;float span=max(length(axis),.002);axis=axis/span;
- vec2 up=vec2(-axis.y,axis.x),delta=samplePos-(a+b)*.5;
- float x=dot(delta,axis),y=dot(delta,up),rise=max(0.,y),halfSpan=span*.5;
- // A subtle broad luminance pulse keeps light alive without bending the beam into streaks.
- float pulse=.965+.035*sin(uTime*5.7);
- float radiance=uPower*pulse;
- float topRoom=max(0.,(uViewport.y-gl_FragCoord.y)/uScale);
- float sideRoom=max(0.,min(gl_FragCoord.x,uViewport.x-gl_FragCoord.x)/uScale);
- float viewportFade=smoothstep(0.,.66,topRoom)*smoothstep(0.,.47,sideRoom);
- if(uPass<.5){
-  // Tall vertical core, broad saturated yellow bloom, and near-mouth spill.
-  float upGate=smoothstep(-.17,.035,y);
-  float narrow=.047+halfSpan*.59+rise*.080;
-  float wide=.16+halfSpan*1.04+rise*.12;
-  float vertical=bell(rise/(uHeight*.65))*(1.-smoothstep(uHeight*.73,uHeight*1.26,rise));
-  float core=bell((x-.04*span)/narrow)*vertical*upGate;
-  float halo=bell((x-.015*span)/wide)*bell((y-.13)/(uHeight*.74))*(1.-smoothstep(uHeight*.68,uHeight*1.28,rise))*smoothstep(-.58,.07,y);
-  float base=bell(x/(.10+halfSpan*1.05))*bell(y/(.17+.06*uPower));
-  float energy=radiance*(1.53*core+.40*halo+.40*base);
-  float alpha=(1.-exp(-energy*1.72))*viewportFade;
-  if(alpha<.002)discard;
-  float tint=clamp(core*.82+base*.25,0.,1.);
-  vec3 color=mix(vec3(1.,.79,.025),vec3(1.,.97,.48),tint);
-  gl_FragColor=vec4(color,min(alpha,.96));
- }else{
-  // The opening itself is the bright emitter. The brightest point follows the rightward tear front.
-  float beyond=max(abs(x)-halfSpan,0.);
-  float edge=bell(beyond/(.045+span*.025));
-  float seam=edge*bell(y/.020);
-  float contact=edge*bell(y/(.065+span*.026))*.55;
-  float tipX=x-halfSpan;
-  float focus=bell(tipX/(.080+span*.035))*bell(y/.080);
-  float streak=bell(tipX/(.22+span*.37))*bell(y/.025);
-  float bloom=bell(tipX/(.21+span*.12))*bell(y/(.17+span*.055));
-  float energy=radiance*(1.28*seam+.49*contact+1.25*focus+.47*streak+.29*bloom);
-  float alpha=(1.-exp(-energy*1.65))*viewportFade;
-  if(alpha<.002)discard;
-  vec3 color=mix(vec3(1.,.82,.10),vec3(1.,1.,.78),clamp(.80*seam+.67*focus+.22*streak,0.,1.));
-  gl_FragColor=vec4(color,min(alpha,.98));
- }
-}`;
+function paintSealLight(ctx,light,pose,scale,offset,width,height){
+ if(!ctx||!light||light.power<.001||scale<=0)return;
+ const p=packLightProjection(light,pose,scale,offset,width,height),energy=pkClamp(light.power)*(.965+.035*Math.sin((pose.time||0)*5.7));
+ const span=p.span,half=span*.5,rise=light.height*scale;
+ const ellipse=(x,y,rx,ry,stops,level)=>{
+  if(rx<=0||ry<=0)return;ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);
+  const g=ctx.createRadialGradient(0,0,0,0,0,1);
+  for(const [at,rgb,alpha] of stops)g.addColorStop(at,'rgba('+rgb+','+pkClamp(alpha*level)+')');
+  ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
+ };
+ ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);
+ // Two bounded soft fields and a thin aperture-local highlight. Every field has
+ // explicit transparent outer stops instead of a clipped or opaque shader quad.
+ ellipse(0,-rise*.25,half*1.40+scale*.54,rise*.98,[ [0,'255,197,60',.34],[.34,'255,208,95',.22],[.72,'255,198,64',.065],[1,'255,198,64',0] ],energy);
+ ellipse(0,-rise*.17,half*.72+scale*.18,rise*.78,[ [0,'255,243,180',.66],[.22,'255,218,112',.47],[.59,'255,199,55',.14],[1,'255,199,55',0] ],energy);
+ ellipse(0,0,half+scale*.23,scale*.18,[ [0,'255,245,191',.83],[.28,'255,218,112',.47],[.70,'255,198,60',.10],[1,'255,198,60',0] ],energy);
+ ellipse(half,0,scale*.30+half*.24,scale*.032,[ [0,'255,255,221',.96],[.42,'255,233,150',.60],[1,'255,203,75',0] ],energy);
+ ctx.restore();
+}
 const pkPointV=`precision mediump float;attribute vec3 aPos;attribute vec4 aData;uniform vec2 uViewport,uOffset;uniform float uScale;varying vec4 vData;void main(){float w=1.-aPos.z/8.;gl_Position=vec4((aPos.xy*uScale+uOffset*w)*2./uViewport,-aPos.z*.09,w);gl_PointSize=aData.x*uScale/w;vData=aData;}`;
-const pkPointF=`precision mediump float;varying vec4 vData;void main(){vec2 raw=gl_PointCoord*2.-1.;vec2 q=raw;q.x*=vData.z;float radius=length(q);float g=exp(-radius*radius*5.8)*(1.-smoothstep(.45,1.,radius))*(1.-smoothstep(.54,1.,abs(raw.x)))*(1.-smoothstep(.73,1.,abs(raw.y)));vec3 c=mix(vec3(.99,.72,.37),vec3(.28,.80,.68),vData.w);c=mix(c,vec3(1.,.92,.75),pow(g,4.)*.25);gl_FragColor=vec4(c,g*vData.y);}`;
+const pkPointF=`precision mediump float;varying vec4 vData;void main(){vec2 raw=gl_PointCoord*2.-1.;vec2 q=raw;q.x*=vData.z;float radius=length(q);float g=exp(-radius*radius*5.8)*(1.-smoothstep(.45,1.,radius))*(1.-smoothstep(.54,1.,abs(raw.x)))*(1.-smoothstep(.73,1.,abs(raw.y)));vec3 c=mix(vec3(.99,.72,.37),vec3(.28,.80,.68),vData.w);c=mix(c,vec3(1.,.92,.75),pow(g,4.)*.25);float a=clamp(g*vData.y,0.,1.);gl_FragColor=vec4(c*a,a);}`;
 function pkProgram(gl,vs,fs){const shader=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};const v=shader(gl.VERTEX_SHADER,vs),f=shader(gl.FRAGMENT_SHADER,fs),p=gl.createProgram();gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p}
 function pkGrid(gl,n,m){const v=[],idx=[];for(let j=0;j<=m;j++)for(let i=0;i<=n;i++)v.push(i/n,j/m);
  for(let j=0;j<m;j++)for(let i=0;i<n;i++){const a=j*(n+1)+i,b=a+1,c=a+n+1,d=c+1;idx.push(a,c,b,b,c,d)}
@@ -224,31 +176,22 @@ function pkCardTexture(gl,card,i){const cn=document.createElement('canvas');cn.w
  paint(image?.complete?image:null);if(image&&!image.complete)image.addEventListener('load',()=>{if(!gl.isContextLost())paint(image)},{once:true});return tex;
 }
 function pkBackTexture(gl){const cn=document.createElement('canvas');cn.width=256;cn.height=358;const c=cn.getContext('2d'),g=c.createLinearGradient(0,0,256,358);g.addColorStop(0,'#739b83');g.addColorStop(.45,'#173e32');g.addColorStop(1,'#305f4c');c.fillStyle=g;c.fillRect(0,0,256,358);c.strokeStyle='#e6d49a';c.lineWidth=2;c.strokeRect(12,12,232,334);c.beginPath();c.arc(128,179,70,0,Math.PI*2);c.stroke();c.fillStyle='#e6d49a';c.textAlign='center';c.font='bold 68px serif';c.fillText('✦',128,202);c.font='bold 11px sans-serif';c.fillText('YUNXIANGPU · RECIPE CLUB',128,36);c.fillText('THE DAILY DRAW',128,333);const tex=pkTexture(gl);tex.upload(cn);return tex}
-function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false,preserveDrawingBuffer:false,depth:true})}catch{return null}if(!gl)return null;
- try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),glow=pkProgram(gl,pkSealGlowV,pkSealGlowF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),glowQuad=pkGrid(gl,1,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;
+function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:false,depth:true})}catch{return null}if(!gl)return null;
+ try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;const lightCanvas=document.createElement('canvas');lightCanvas.className='pack-light-canvas';lightCanvas.setAttribute('aria-hidden','true');const lightCtx=lightCanvas.getContext('2d');
  const locations=new Map(),uni=(p,n)=>{let x=locations.get(p);if(!x){x=new Map();locations.set(p,x)}if(!x.has(n))x.set(n,gl.getUniformLocation(p,n));return x.get(n)},attr=(p,n)=>gl.getAttribLocation(p,n),u1=(p,n,v)=>gl.uniform1f(uni(p,n),v),u2=(p,n,v)=>gl.uniform2f(uni(p,n),...v),u3=(p,n,v)=>gl.uniform3f(uni(p,n),...v);
- function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
+ function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}if(lightCanvas.width!==nw||lightCanvas.height!==nh){lightCanvas.width=nw;lightCanvas.height=nh}if(canvas.parentNode&&lightCanvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightCanvas,canvas);lightCanvas.classList.toggle('pack-light-deal',canvas.classList.contains('pack-card-webgl'));w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
  function view(s,off){scale=s;offset=off}
- function begin(s,off){view(s,off);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
+ function begin(s,off){view(s,off);lightCtx?.clearRect(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
  function draw(kind,side,tex,o,geometry=grid){if(o.opacity===0)return;gl.useProgram(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,geometry.vb);const a=attr(mesh,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geometry.ib);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.t);gl.uniform1i(uni(mesh,'uMap'),0);u2(mesh,'uViewport',[w,h]);u2(mesh,'uOffset',offset);u2(mesh,'uRotate',o.rot||[0,0]);u3(mesh,'uMove',o.move||[0,0,0]);for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uTear:o.tear||0,uExit:o.exit||0,uSide:side,uKind:kind,uTime:o.time||0,uCardAspect:5/7,uCardThickness:PACK_CARD_THICKNESS,uHasMap:1,uFlash:o.flash||0,uLight:o.light?.power||0,uOpacity:o.opacity??1}))u1(mesh,k,v);gl.drawElements(gl.TRIANGLES,geometry.n,gl.UNSIGNED_SHORT,0)}
- function sealLight(o,pass=0){
-  const light=o.light;if(!light||light.power<.001)return;
-  gl.useProgram(glow);gl.disable(gl.DEPTH_TEST);gl.depthMask(false);
-  if(pass){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
-  else gl.disable(gl.BLEND);
-  gl.bindBuffer(gl.ARRAY_BUFFER,glowQuad.vb);const a=attr(glow,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,glowQuad.ib);
-  u2(glow,'uViewport',[w,h]);u2(glow,'uOffset',offset);u2(glow,'uRotate',o.rot||[0,0]);u3(glow,'uMove',o.move||[0,0,0]);
-  for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uCenter:light.center,uWidth:light.width,uHeight:light.height,uSpread:light.spread,uPower:light.power,uTime:o.time||0,uPass:pass}))u1(glow,k,v);
-  gl.drawElements(gl.TRIANGLES,glowQuad.n,gl.UNSIGNED_SHORT,0);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);
- }
+ function sealLight(o,pass=0){if(!pass)paintSealLight(lightCtx,o.light,o,scale,offset,w,h)}
  function pouch(o){
-  const fading=o.opacity<1;if(fading){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+  const fading=o.opacity<1;if(fading){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
   draw(0,-1,packet,o);draw(0,1,packet,o);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o);draw(1,1,packet,o)}
   if(fading)gl.disable(gl.BLEND);
  }
  function card(i,o){draw(4,-1,back,o);draw(3,1,cardTextures[i]||blank,o);draw(5,1,blank,o,edge)}
- function lights(data){if(!data.length)return;gl.useProgram(points);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const a=attr(points,'aPos'),b=attr(points,'aData');gl.enableVertexAttribArray(a);gl.enableVertexAttribArray(b);gl.vertexAttribPointer(a,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(b,4,gl.FLOAT,false,28,12);u2(points,'uViewport',[w,h]);u2(points,'uOffset',offset);u1(points,'uScale',scale);gl.drawArrays(gl.POINTS,0,data.length/7);gl.disableVertexAttribArray(b);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
- function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,glowQuad.vb,glowQuad.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);gl.deleteProgram(glow);}
+ function lights(data){if(!data.length)return;gl.useProgram(points);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const a=attr(points,'aPos'),b=attr(points,'aData');gl.enableVertexAttribArray(a);gl.enableVertexAttribArray(b);gl.vertexAttribPointer(a,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(b,4,gl.FLOAT,false,28,12);u2(points,'uViewport',[w,h]);u2(points,'uOffset',offset);u1(points,'uScale',scale);gl.drawArrays(gl.POINTS,0,data.length/7);gl.disableVertexAttribArray(b);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
+ function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);lightCanvas.remove();}
  canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,sealLight,dispose,cardTextures,gl,packet};
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
@@ -256,7 +199,7 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
 function pkSealFX(p,t,flash=0,mouthY=0,time=0,visibility=1){
  const ambient=[],spark=[],add=(list,x,y,z,size,a,stretch,hue=0)=>{if(a>.005)list.push(x,y+mouthY,z,size,a,stretch,hue)};
  const open=pkClamp(p),lip=1.22;
- // No fog sprites or layered rays; the two optical passes provide the light.
+ // No fog sprites or layered rays; the separate optical canvas provides the light.
  // Sparse floating gold dust follows the opening and a short scatter marks the release.
  if(open>0){
   for(let i=0;i<16;i++){

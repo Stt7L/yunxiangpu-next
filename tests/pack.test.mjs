@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
-import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds,packDragAttitude,packIdleLift} from '../src/pack-scene.js';
+import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds,packDragAttitude,packIdleLift,packLightProjection} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
  const original=JSON.stringify(recipes),cards=drawRecipePack(recipes,5,[],()=>.4);
@@ -52,3 +52,4 @@ test('sealed pouch hovers vertically by a few pixels, user drag has bounded pitc
  const [pitch,yaw]=packDragAttitude(80,-60,212,320);assert.ok(pitch>0&&yaw>0);assert.deepEqual(packDragAttitude(1000,1000,212,320),[-.24,.39]);
  for(const dir of [-1,1]){const g=packGuideBounds(212,320,{rot:[.2*dir,.39*dir],roll:0,move:[0,.024,.02]});assert.ok(g.left>=212*.085&&g.right>=212*.085);assert.ok(Math.abs(g.dy)<30&&Math.abs(g.tilt)<15)}
 });
+test('transparent mobile light projection follows open seal and continuous pose',()=>{const pose={rot:[0,0],roll:0,move:[0,0,0]};const a=packLightProjection(packSealLight(.2),pose,100,[0,0],390,800),b=packLightProjection(packSealLight(.8),pose,100,[0,0],390,800);assert.ok(b.span>a.span&&b.x>a.x);assert.equal(a.y,b.y);assert.ok(a.y>0&&a.y<400);const moved=packLightProjection(packSealLight(.8),{...pose,move:[0,.1,0]},100,[0,0],390,800);assert.ok(moved.y<b.y);});

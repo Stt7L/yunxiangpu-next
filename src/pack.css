@@ -215,7 +215,11 @@
 /* Actual WebGL geometry and spatial lighting; the original artwork is a resilient fallback. */
 .pack-sealed-webgl,.pack-card-webgl{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;display:block;opacity:0}
 .pack-sealed-webgl.is-ready,.is-webgl-deal .pack-card-webgl{opacity:1}
-/* The light volume and settling foil share a full-stage canvas, including the heading area. */
+/* Separate transparent light field prevents mobile GPU alpha-compositing artifacts. */
+.pack-light-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:2}
+.pack-light-canvas.pack-light-deal{z-index:7}
+@media(prefers-reduced-motion:reduce){.pack-light-canvas.pack-light-deal{display:none}}
+/* The light volume and settling foil share full-stage coordinates, including the heading area. */
 .pack-sealed-webgl{inset:0;width:100%;height:100%;z-index:3}
 .pack-sealed-art{z-index:4}
 .pack-sealed .pack-tear-hint,.pack-sealed .pack-sealed-caption{position:relative;z-index:5}

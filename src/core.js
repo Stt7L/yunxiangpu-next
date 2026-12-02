@@ -2,15 +2,15 @@ import { PRICE_SEEDS, RAW_RECIPES, ALIASES } from './seed-data.js';
 
 export const STORAGE_KEY = 'yunxiangpu.next.v1';
 export const CATEGORIES = ['蛋糕','饼干','面包','慕斯','塔类','酱料','饮品','布丁','冰淇淋','其他'];
-export const UNITS = ['克(g)','千克(kg)','毫升(ml)','升(L)','个','枚','只','块','片','包','袋','盒','瓶','杯','汤匙','茶匙','勺','根','颗','滴','适量'];
+export const UNITS = ['克(g)','千克(kg)','毫升(ml)','升(L)','个','枚','只','块','片','包','袋','盒','瓶','杯','汤匙','茶匙','勺','根','颗','滴','斤','两','毫克','适量'];
 const PIECES = new Set(['个','枚','只','颗']);
 export const clone = x => JSON.parse(JSON.stringify(x));
 export const id = () => 'yx_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
 const safeId = v => typeof v==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(v)?v:id();
-export const norm = val => String(val??'').trim().toLowerCase().replace(/\s+/g,'').replace(/[（]/g,'(').replace(/[）]/g,')');
+export const norm = val => String(val??'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'');
 export const num = (val, fallback=0) => val==='' || val==null || !Number.isFinite(Number(val)) ? fallback : Number(val);
 export function qty(val) {
-  const s=String(val??'').trim().replace(/½/g,'0.5').replace(/¼/g,'0.25').replace(/¾/g,'0.75');
+  const s=String(val??'').normalize('NFKC').trim().replace(/⁄/g,'/');
   if(!s) return null;
   if(/^\d+(?:\.\d+)?$/.test(s)) return Number(s);
   const f=s.match(/^(\d+)\s*\/\s*(\d+)$/);return f&&+f[2]>0?+f[1]/+f[2]:null;
@@ -21,10 +21,15 @@ export function unitName(val) {
   if(['kg','千克','千克(kg)','千克kg','公斤'].includes(u))return '千克(kg)';
   if(['ml','毫升','毫升(ml)','毫升ml'].includes(u))return '毫升(ml)';
   if(['l','升','升(l)','升l','公升'].includes(u))return '升(L)';
+  if(['mg','毫克'].includes(u))return '毫克';
+  if(['tsp','茶匙','小勺'].includes(u))return '茶匙';
+  if(['tbsp','汤匙','大勺'].includes(u))return '汤匙';
   if(u==='适量'||u==='少许')return '适量';
   return String(val||'克(g)').trim();
 }
 export const money = val => '¥'+Math.max(0,Number(val)||0).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+// Nonzero sub-cent amounts should not look like free ingredients.
+export const moneyRange=(min,max=min)=>min===null||min===undefined?'—':min===max||money(min)===money(max)?(min>0&&min<.005?'＜¥0.01':money(min)):money(min)+'–'+money(max).slice(1);
 export const displayQty = val => Number.isFinite(val)?Number(val.toFixed(3)).toString():'—';
 export const freshIngredient = () => ({id:id(),name:'',amount:'',unit:'克(g)',group:'食材',override:null});
 export const freshRecipe = () => ({id:id(),name:'',category:'其他',cover:'',ingredients:[freshIngredient()],steps:[],note:'',source:'',yieldCount:'',yieldUnit:'份',packaging:0,loss:0,sellingPrice:'',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
@@ -48,21 +53,37 @@ export function normalizeRecipe(raw, opts={}){
 }
 export const SEEDS=RAW_RECIPES.map(r=>normalizeRecipe(r,{id:r.id,seed:true})).filter(Boolean);
 // Additional exact equivalents, using existing, editable reference prices.
-const EXTRA_ALIASES={'咸蛋黄':'咸蛋黄（生腌）','糖霜':'糖霜/糖粉','酸奶':'酸奶（安慕希）','芝士片':'芝士片（安佳）','咖啡粉':'咖啡粉（速溶）','抹茶粉':'抹茶粉（烘焙级）','巧克力':'巧克力（烘焙）','花生油':'花生油（一级压榨）','大豆油':'大豆油（一级）','南瓜粉':'南瓜粉（烘焙）','核桃':'核桃仁','奶粉':'全脂奶粉'};
+const EXTRA_ALIASES={'咸蛋黄':'咸蛋黄（生腌）','糖霜':'糖霜/糖粉','酸奶':'酸奶（安慕希）','芝士片':'芝士片（安佳）','咖啡粉':'咖啡粉（速溶）','抹茶粉':'抹茶粉（烘焙级）','巧克力':'巧克力（烘焙）','花生油':'花生油（一级压榨）','大豆油':'大豆油（一级）','南瓜粉':'南瓜粉（烘焙）','核桃':'核桃仁','奶粉':'全脂奶粉','纯开心果酱':'开心果酱','开心果膏':'开心果酱','开心果仁碎':'开心果碎','碎开心果仁':'开心果碎','开心果碎仁':'开心果碎','黄柠檬汁':'柠檬汁','浓缩柠檬汁':'柠檬汁','西西里柠檬汁':'柠檬汁'};
 const ALL_PRICE_ALIASES={...ALIASES,...EXTRA_ALIASES};
-const REFERENCE_PRICE_ADDITIONS=[{name:'食水',group:'其他',kind:'weight',unit:'千克(kg)',unitPrice:.00275,yuanPerKg:.00275,spec:'自来水 1立方米约1000kg',source:'参考估算：佛发改价格〔2026〕13号，2027-01-01起非居民用水2.75元/m³，不含其他费用',origin:'佛山',updatedAt:'2026-11-27'}];
+const PRICE_ALIAS_KEYS=new Map(Object.entries(ALL_PRICE_ALIASES).map(([alias,target])=>[norm(alias),norm(target)]));
+const priceNameKey=name=>norm(name).replace(/(?:\(烘焙用\)|\(烘焙专用\)|\(食用\))$/,'');
+const LIQUID_DENSITY=new Map([['纯牛奶',1.03],['牛奶',1.03],['柠檬汁',1.04],['食水',1],['水',1]].map(([name,density])=>[norm(name),density]));
+const CATALOG_V2_ADDITIONS=[{name:'食水',group:'其他',kind:'weight',unit:'千克(kg)',unitPrice:.00275,yuanPerKg:.00275,spec:'自来水 1立方米约1000kg',source:'参考估算：佛发改价格〔2026〕13号，2027-01-01起非居民用水2.75元/m³，不含其他费用',origin:'佛山',updatedAt:'2026-11-27'}];
+// Verified supplier listings serve as editable reference prices, not live quotes.
+const CATALOG_V3_ADDITIONS=[
+ {name:'开心果酱',group:'酱料调味',kind:'weight',unit:'千克(kg)',unitPrice:240,yuanPerKg:240,spec:'纯开心果酱，20kg 桶装参考',source:'上海众腾贸易供应商报价 https://www.sh-zhongteng.com/products/show22460725.html （纯酱，参考非实时）',origin:'美国原料',updatedAt:'2026-12-02'},
+ {name:'开心果碎',group:'坚果果干',kind:'weight',unit:'千克(kg)',unitPrice:100,yuanPerKg:100,spec:'去壳果仁碎，批发参考',source:'惠农网供应商挂牌价（伊朗开心果仁半片/碎）https://www.cnhnb.com/homepage/183785666/ （参考非实时）',origin:'伊朗',updatedAt:'2026-12-02'},
+ {name:'柠檬汁',group:'酱料调味',kind:'weight',unit:'升(L)',unitPrice:40,yuanPerKg:null,spec:'瓶装200ml/8元；滴量估算1滴≈0.05ml',source:'广联晶晶烘焙原料店挂牌价 https://detail.youzan.com/show/goods?alias=26u9dqfqic5vh （参考非实时）',origin:'意大利',updatedAt:'2026-12-02'}
+];
+const PRICE_CATALOG_REVISION=3;
+const REFERENCE_PRICE_ADDITIONS=[...CATALOG_V2_ADDITIONS,...CATALOG_V3_ADDITIONS];
 export function lookupPrice(name,prices,recipe){
   const key=norm(name);if(!key)return null;
   const exact=prices.find(p=>norm(p.name)===key);if(exact)return exact;
+  const canonicalKey=priceNameKey(name);
+  const candidates=prices.filter(p=>priceNameKey(p.name)===canonicalKey);
+  if(candidates.length===1)return candidates[0];
   if(key==='面糊'){
     const base=SEEDS.find(r=>r.name==='面糊');
     if(base){const c=recipeCosts(base,prices),grams=base.ingredients.reduce((sum,i)=>sum+(unitName(i.unit)==='克(g)'?(qty(i.amount)||0):0),0);
       if(c.complete&&grams>0)return {name:'面糊（配方成本估算）',group:'半成品',kind:'weight',unit:'千克(kg)',unitPrice:c.total/grams*1000,yuanPerKg:c.total/grams*1000,source:'按精选库「面糊」配方原料总重及当前采购价换算，未计加工损耗'};
     }
   }
-  const aliasKey=Object.keys(ALL_PRICE_ALIASES).find(x=>norm(x)===key);
-  const target=key==='预拌粉'&&/麻薯/.test(recipe?.name||'')?'麻薯预拌粉':aliasKey?ALL_PRICE_ALIASES[aliasKey]:null;
-  return target?prices.find(p=>norm(p.name)===norm(target))||null:null;
+  const target=key==='预拌粉'&&/麻薯/.test(recipe?.name||'')?'麻薯预拌粉':PRICE_ALIAS_KEYS.get(canonicalKey)||null;
+  if(target){const canonical=prices.find(p=>norm(p.name)===norm(target));if(canonical)return canonical}
+  // A uniquely identified synonym in a user's own catalog is also valid.
+  const canonical=norm(target||canonicalKey),synonyms=prices.filter(p=>PRICE_ALIAS_KEYS.get(priceNameKey(p.name))===canonical);
+  return synonyms.length===1?synonyms[0]:null;
 }
 export function itemUnitPrice(item,price){
   const override=qty(item.override);
@@ -72,32 +93,41 @@ export function itemUnitPrice(item,price){
   const direct=qty(price.unitPrice), perKg=qty(price.yuanPerKg);
   if(u===pu&&direct!==null)return {value:direct,mode:'reference'};
   if(price.kind==='piece'&&PIECES.has(u)&&PIECES.has(pu)&&direct!==null)return {value:direct,mode:'reference'};
-  if(u==='克(g)'||u==='千克(kg)'){
-    const basis=perKg??(pu==='千克(kg)'?direct:pu==='克(g)'&&direct!==null?direct*1000:null);
-    return basis===null?null:{value:u==='克(g)'?basis/1000:basis,mode:'reference'};
+  const density=LIQUID_DENSITY.get(PRICE_ALIAS_KEYS.get(norm(price.name))||norm(price.name));
+  const massKg={'克(g)':.001,'千克(kg)':1,'毫克':.000001,'mg':.000001,'斤':.5,'两':.05};
+  if(Object.hasOwn(massKg,u)){
+    const basis=perKg??(Object.hasOwn(massKg,pu)&&direct!==null?direct/massKg[pu]:null);
+    if(basis!==null)return {value:basis*massKg[u],mode:'reference'};
+    const liter=pu==='升(L)'?direct:pu==='毫升(ml)'&&direct!==null?direct*1000:null;
+    return density&&liter!==null?{value:liter/density*massKg[u],mode:'reference',approx:true}:null;
   }
-  if(u==='毫升(ml)'||u==='升(L)'){
-    if(pu==='毫升(ml)'&&direct!==null)return {value:u==='升(L)'?direct*1000:direct,mode:'reference'};
-    if(pu==='升(L)'&&direct!==null)return {value:u==='毫升(ml)'?direct/1000:direct,mode:'reference'};
-    // Density is not assumed: avoid silently converting arbitrary mass prices to volume.
-    return null;
+  const volumeMl={'毫升(ml)':1,'升(L)':1000,'茶匙':5,'汤匙':15,'滴':.05};
+  if(Object.hasOwn(volumeMl,u)){
+    // A drop is an approximate kitchen measure, limited to watery lemon juice.
+    const approx=!['毫升(ml)','升(L)'].includes(u)||!['毫升(ml)','升(L)'].includes(pu);
+    if(u==='滴'&&!density)return null;
+    if(['毫升(ml)','升(L)'].includes(pu)&&direct!==null)return {value:direct*volumeMl[u]/volumeMl[pu],mode:'reference',approx};
+    const basis=perKg??(Object.hasOwn(massKg,pu)&&direct!==null?direct/massKg[pu]:null);
+    return density&&basis!==null?{value:basis*density*volumeMl[u]/1000,mode:'reference',approx:true}:null;
   }
   return null;
 }
+export function ingredientCost(item,prices,recipe,factor=1){
+  const q=qty(item.amount),range=quantityRange(item.amount),price=lookupPrice(item.name,prices,recipe),u=itemUnitPrice(item,price);
+  const lower=q??range?.[0]??null,upper=q??range?.[1]??null;
+  const cost=lower===null||!u?null:lower*u.value*factor,costMax=upper===null||!u?null:upper*u.value*factor;
+  return {...item,scaled:q===null?null:q*factor,cost,costMax,range,price,mode:u?.mode??null,unitPrice:u?.value??null,approx:!!u?.approx};
+}
 export function recipeCosts(recipe,prices,factor=1){
   factor=Number.isFinite(Number(factor))&&factor>0?Number(factor):1;
-  let raw=0;const rows=(recipe.ingredients||[]).filter(x=>String(x.name||'').trim()).map(item=>{
-    const q=qty(item.amount),price=lookupPrice(item.name,prices,recipe),u=itemUnitPrice(item,price);
-    const cost=q===null||!u?null:q*u.value*factor;if(cost!==null)raw+=cost;
-    return {...item,scaled:q===null?null:q*factor,cost,price,mode:u?.mode??null,unitPrice:u?.value??null};
-  });
-  const missing=rows.filter(x=>x.cost===null);
-  const loss=raw*Math.min(100,Math.max(0,num(recipe.loss)))/100;
-  const packaging=Math.max(0,num(recipe.packaging))*factor;
-  const total=raw+loss+packaging;
-  const count=qty(recipe.yieldCount);const units=count&&count>0?count*factor:null;
-  const perUnit=units?total/units:null;const selling=qty(recipe.sellingPrice);
-  return {rows,missing,raw,loss,packaging,total,units,perUnit,complete:missing.length===0&&rows.length>0,margin:perUnit!==null&&selling>0?(selling-perUnit)/selling*100:null,profit:perUnit!==null&&selling!==null?selling-perUnit:null};
+  const rows=(recipe.ingredients||[]).filter(x=>String(x.name||'').trim()).map(item=>ingredientCost(item,prices,recipe,factor));
+  const raw=rows.reduce((sum,x)=>sum+(x.cost??0),0),rawMax=rows.reduce((sum,x)=>sum+(x.costMax??0),0);
+  const missing=rows.filter(x=>x.cost===null),lossRate=Math.min(100,Math.max(0,num(recipe.loss)))/100;
+  const loss=raw*lossRate,lossMax=rawMax*lossRate,packaging=Math.max(0,num(recipe.packaging))*factor;
+  const total=raw+loss+packaging,totalMax=rawMax+lossMax+packaging;
+  const count=qty(recipe.yieldCount),units=count&&count>0?count*factor:null;
+  const perUnit=units?total/units:null,perUnitMax=units?totalMax/units:null,selling=qty(recipe.sellingPrice);
+  return {rows,missing,raw,rawMax,loss,lossMax,packaging,total,totalMax,units,perUnit,perUnitMax,hasRange:totalMax>total,approximate:rows.some(x=>x.approx&&x.cost!==null),complete:missing.length===0&&rows.length>0,margin:perUnit!==null&&selling>0?(selling-perUnitMax)/selling*100:null,marginMax:perUnit!==null&&selling>0?(selling-perUnit)/selling*100:null,profit:perUnit!==null&&selling!==null?selling-perUnitMax:null,profitMax:perUnit!==null&&selling!==null?selling-perUnit:null};
 }
 // Recipe text accepts ordinary baking shorthand as well as headed or numbered lists.
 // A quantity range is kept as a range, not silently rounded to a guessed amount.
@@ -110,7 +140,12 @@ const importRepeatedRange=new RegExp(String.raw`^(.+?)[\s:：=]*(${IMPORT_NUMBER
 const importPrefix=new RegExp(String.raw`^(${IMPORT_AMOUNT})\s*(${IMPORT_UNIT})\s*(.+)$`,'i');
 const importRangeRe=new RegExp(String.raw`^(${IMPORT_NUMBER})\s*${IMPORT_RANGE_SEP}\s*(${IMPORT_NUMBER})$`);
 const importNormalize=s=>String(s??'').normalize('NFKC').replace(/⁄/g,'/');
-const importKnownNames=new Set([...PRICE_SEEDS.map(p=>p.name),...Object.keys(ALL_PRICE_ALIASES)].map(norm));
+export function normalizeOCRText(value){
+ // OCR engines insert spaces between Chinese characters. Preserve English words,
+ // line breaks, decimals and all source quantities for the user's verification.
+ return String(value??'').replace(/\r\n?/g,'\n').replace(/[\u200B\uFEFF]/g,'').replace(/(\p{Script=Han})[ \t]+(?=\p{Script=Han})/gu,'$1').split('\n').map(s=>s.trim()).join('\n').trim();
+}
+const importKnownNames=new Set([...PRICE_SEEDS.map(p=>p.name),...REFERENCE_PRICE_ADDITIONS.map(p=>p.name),...Object.keys(ALL_PRICE_ALIASES)].map(norm));
 const importTimeOrTemp=/(?:\d+(?:\.\d+)?\s*(?:℃|°(?:[CF])?|摄氏度|华氏度|度|分钟|小时|秒钟|秒|mins?\b|hrs?\b|h\b|s\b)|^(?:上下火|上火|下火|烤箱预热|预热烤箱))/i;
 const importActionLead=/^(?:将|把|再加入|加入|倒入|放入|放进|放到|放烤箱|放冰箱|放冷藏|放凉|放冷却|搅拌|混合|混匀|拌匀|翻拌|打发|打散|打至|打匀|筛入|过筛|过滤|烘烤|烤制|烤至|烤箱|入炉|进炉|预热|准备|冷藏|冷冻|静置|醒发|发酵|加热|煮沸|煮至|取出|拿出|出炉|脱模|装入|盖上|切成|切碎|揉匀|揉成|按压|倒出|刷上|涂抹|(?:煮|烤|蒸|炸|炒|焖|炖|煎)(?=\s*\d|至|到|熟|一下)|继续|然后|接着|最后|先将|先把|先加入|至表面)/;
 const importActionBody=/(?:搅拌均匀|混合均匀|打发至|烤至|打散|拌匀|混匀|搅匀|搅拌|打发|倒入|放入|放进|放烤箱|拿出来|取出来|出炉|冷却|脱模|静置|发酵|冷藏|冷冻|融化|过筛|呈现|变成)/;
@@ -199,18 +234,20 @@ export const validAvatar=value=>typeof value==='string'&&(
  /^data:image\/(?:jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)&&value.length<140000
 )?value:'yunzai';
 export function defaultState(){
-  return {version:1,recipes:[],prices:clone([...PRICE_SEEDS,...REFERENCE_PRICE_ADDITIONS]),priceCatalogRevision:2,favorites:[],recent:[],shopping:[],plans:[],milestones:[],categories:[],priceHistory:[],profile:{name:'',avatar:'yunzai'},draft:null};
+  return {version:1,recipes:[],prices:clone([...PRICE_SEEDS,...REFERENCE_PRICE_ADDITIONS]),priceCatalogRevision:PRICE_CATALOG_REVISION,favorites:[],recent:[],shopping:[],plans:[],milestones:[],categories:[],priceHistory:[],profile:{name:'',avatar:'yunzai'},draft:null};
 }
 export function sanitizeState(raw){
   const base=defaultState();if(!raw||typeof raw!=='object')return base;
   const recipes=Array.isArray(raw.recipes)?raw.recipes.map(x=>normalizeRecipe(x)).filter(Boolean):[];
   const ps=Array.isArray(raw.prices)?raw.prices.map(normalizePrice).filter(Boolean):[];
-  if(ps.length&&num(raw.priceCatalogRevision,1)<2)for(const p of REFERENCE_PRICE_ADDITIONS)if(!ps.some(x=>norm(x.name)===norm(p.name)))ps.push(clone(p));
+  if(ps.length){const revision=num(raw.priceCatalogRevision,1),additions=[...(revision<2?CATALOG_V2_ADDITIONS:[]),...(revision<3?CATALOG_V3_ADDITIONS:[])];
+   for(const p of additions)if(!lookupPrice(p.name,ps))ps.push(clone(p));
+  }
   return {...base,recipes,milestones:normalizeMilestones(raw.milestones),prices:ps.length?ps:base.prices,favorites:Array.isArray(raw.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],recent:Array.isArray(raw.recent)?raw.recent.filter(x=>typeof x==='string').slice(0,20):[],shopping:Array.isArray(raw.shopping)?raw.shopping.filter(x=>x&&x.name).map(x=>({id:safeId(x.id),name:String(x.name),unit:unitName(x.unit),amount:Math.max(0,num(x.amount)),done:!!x.done})):[],plans:Array.isArray(raw.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],categories:Array.isArray(raw.categories)?raw.categories.filter(x=>typeof x==='string'):[],priceHistory:Array.isArray(raw.priceHistory)?raw.priceHistory.slice(0,200):[],profile:{name:String(raw.profile?.name||'').slice(0,30),avatar:validAvatar(raw.profile?.avatar)},draft:raw.draft&&typeof raw.draft==='object'?raw.draft:null};
 }
 export function readState(storage){try{storage??=globalThis.localStorage;const v=storage.getItem(STORAGE_KEY);return v?sanitizeState(JSON.parse(v)):defaultState()}catch{return defaultState()}}
 export function writeState(state,storage){try{storage??=globalThis.localStorage;storage.setItem(STORAGE_KEY,JSON.stringify(state));return true}catch{return false}}
-export function backupState(state){return {app:'YunXiangPu Next',schema:1,exportedAt:new Date().toISOString(),recipes:state.recipes,prices:state.prices,favorites:state.favorites,shopping:state.shopping,plans:state.plans,milestones:state.milestones,categories:state.categories,priceHistory:state.priceHistory,profile:state.profile}}
+export function backupState(state){return {app:'YunXiangPu Next',schema:1,priceCatalogRevision:state.priceCatalogRevision,exportedAt:new Date().toISOString(),recipes:state.recipes,prices:state.prices,favorites:state.favorites,shopping:state.shopping,plans:state.plans,milestones:state.milestones,categories:state.categories,priceHistory:state.priceHistory,profile:state.profile}}
 export function parseBackup(input){
   const raw=typeof input==='string'?JSON.parse(input):input;
   const list=Array.isArray(raw)?raw:Array.isArray(raw?.recipes)?raw.recipes:raw?.recipe?[raw.recipe]:raw?.name?[raw]:null;

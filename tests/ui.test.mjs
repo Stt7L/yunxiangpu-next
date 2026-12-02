@@ -16,12 +16,12 @@ test('独立 HTML 真实脚本初始化和五个页面模板',()=>{
  const h=harness();assert.match(h.el('#app').innerHTML,/把喜欢的味道/);assert.match(h.el('#app').innerHTML,/你的配方本还是空白/);assert.match(h.el('#app').innerHTML,/开始制作/);assert.doesNotMatch(h.el('#app').innerHTML,/制作计划/);
  for(const [page,title] of [['recipes','我的厨房'],['prices','原材料价格库'],['discover','共享精选'],['me','我的空间'],['home','留在手边']]){
   h.run("openPage("+JSON.stringify(page)+")");assert.ok(h.el('#app').innerHTML.includes(title));assert.match(h.el('#app').innerHTML,/class="mobile-nav"/);assert.match(h.el('#app').innerHTML,/class="desktop-rail"/);
-  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,216);
+  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,219);
   if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,58)
  }
 });
 test('导入配方、保存、倍数、采购清单、收藏、制作模式',()=>{
- const h=harness();h.run("actions.create();actions['open-text-import']()");assert.match(h.el('#overlay').innerHTML,/智能导入/);
+ const h=harness();h.run("actions.create();actions['open-text-import']()");assert.match(h.el('#overlay').innerHTML,/智能导入/);assert.match(h.el('#overlay').innerHTML,/智能识别图片/);assert.match(h.el('#overlay').innerHTML,/id="ocrImage"/);
  h.el('#pasteInput').value='测试蛋糕\n食材\n鸡蛋 2个\n制作步骤\n1. 混匀\n2. 烤制';
  h.run("actions['parse-text']()");assert.match(h.el('#overlay').innerHTML,/测试蛋糕/);assert.match(h.el('#overlay').innerHTML,/价格库已匹配/);
  h.run("actions['save-recipe']()");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('page'),'recipes');assert.equal(h.run('overlay.type'),'detail');assert.ok(h.saved.has('yunxiangpu.next.v1'));assert.match(h.el('#overlay').innerHTML,/¥1.20/);
@@ -33,13 +33,13 @@ test('无标题食谱粘贴智能导入，食材、制作步骤与备注正确�
  const h=harness();h.run("actions['open-text-import']()");h.el('#pasteInput').value="奶油奶酪125\n黄油 30\n开心果酱20\n牛奶 50\n鸡蛋 3个\n低粉 25\n糖 40-45\n柠檬汁2滴\n开心果碎 30克\n150度 20-25分钟\n130度5分钟\n放烤箱里30分钟拿出来";
  h.run("actions['parse-text']()");const body=h.el('#overlay').innerHTML;
  assert.equal(h.run('draft.name'),'');assert.equal(h.run('draft.ingredients.length'),9);assert.equal(h.run('draft.steps.length'),3);assert.equal(h.run('draft.note'),'');
- assert.match(body,/value="40-45"/);assert.match(body,/区间用量 · 请确认具体数量/);assert.match(body,/150度 20-25分钟\n130度5分钟\n放烤箱里30分钟拿出来/);assert.match(body,/data-draft="note"[^>]*><\/textarea>/);
+ assert.match(body,/value="40-45"/);assert.match(body,/¥17\.02–17\.05/);assert.match(body,/近似换算/);assert.doesNotMatch(body,/价格库暂无该材料/);assert.match(body,/已匹配 · 白砂糖 · 区间估算/);assert.match(body,/150度 20-25分钟\n130度5分钟\n放烤箱里30分钟拿出来/);assert.match(body,/data-draft="note"[^>]*><\/textarea>/);
  h.run("draft.name='开心果蛋糕';actions['save-recipe']()");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('state.recipes[0].ingredients.length'),9);assert.equal(h.run('state.recipes[0].note'),'');assert.match(h.el('#overlay').innerHTML,/40–45 克\(g\)/);
  h.run("actions['factor-plus']()");assert.match(h.el('#overlay').innerHTML,/60–67.5 克\(g\)/);
 });
 test('原共享配方另存不修改种子，价格新增和关联核算',()=>{
  const h=harness();h.run("openDetail(SEEDS[0].id)");assert.match(h.el('#overlay').innerHTML,/保存到我的配方/);h.run("actions['copy-recipe']({dataset:{id:SEEDS[0].id}})");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('SEEDS.length'),58);assert.notEqual(h.run('state.recipes[0].id'),h.run('SEEDS[0].id'));
- h.run("actions['new-price']()");h.ctx.formData={name:'验证材料',group:'验证',total:'12',quantity:'2',unit:'千克(kg)',spec:'2kg',source:'测试采购'};h.run("actions['save-price']()");assert.equal(h.run('state.prices.length'),217);assert.equal(h.run("state.prices.find(p=>p.name==='验证材料').unitPrice"),6);assert.equal(h.run('state.priceHistory.length'),1);assert.match(h.el('#overlay').innerHTML,/验证材料/);
+ h.run("actions['new-price']()");h.ctx.formData={name:'验证材料',group:'验证',total:'12',quantity:'2',unit:'千克(kg)',spec:'2kg',source:'测试采购'};h.run("actions['save-price']()");assert.equal(h.run('state.prices.length'),220);assert.equal(h.run("state.prices.find(p=>p.name==='验证材料').unitPrice"),6);assert.equal(h.run('state.priceHistory.length'),1);assert.match(h.el('#overlay').innerHTML,/验证材料/);
 });
 test('打包内容无联网依赖、CSS 断点、可访问性样式和独立存储',()=>{
  assert.doesNotMatch(html,/<script[^>]*src=/);assert.doesNotMatch(html,/<link[^>]*href=.*\.css/);
@@ -110,7 +110,7 @@ test('登录后我的空间仅有一个直接编辑资料入口',()=>{const h=ha
 test('所有分类采用不同矢量图标，访客灰灯与已登录绿灯独立于同步状态',()=>{
  const h=harness();const ids=JSON.parse(h.run('JSON.stringify(Object.values(categoryArt).map(([icon])=>icon))'));assert.equal(ids.length,14);assert.equal(h.run('new Set(Object.values(INGREDIENT_ICON_PATHS)).size'),14);
  for(const icon of ids)assert.ok(h.run('INGREDIENT_ICON_PATHS['+JSON.stringify(icon)+']'));
- h.run("openPage('prices')");const prices=h.el('#app').innerHTML;assert.equal((prices.match(/class="price-icon ingredient-icon[^"]*"[^>]*><svg/g)||[]).length,216);assert.doesNotMatch(prices,/atlas-icon|ingredient-icons/);
+ h.run("openPage('prices')");const prices=h.el('#app').innerHTML;assert.equal((prices.match(/class="price-icon ingredient-icon[^"]*"[^>]*><svg/g)||[]).length,219);assert.doesNotMatch(prices,/atlas-icon|ingredient-icons/);
  h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot guest[^>]*><\/span>访客空间/);assert.match(h.el('#app').innerHTML,/guest-avatar-art[^>]*><svg/);
  h.run("activeUser={id:'qa-member',email:'member@example.invalid'};cloudSync={phase:'setup'};openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>云享谱会员/);assert.match(h.el('#app').innerHTML,/sync-dot warning/);
  h.run("sharedReady=true;sharedAdmin=true;openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>管理员/);
