@@ -30,12 +30,15 @@ test('首页登录昵称、时段问候与多组寄语独立于访客标题，�
   assert.ok(title.includes(greeting+'，雷霆的乐子。'));assert.match(title,/home-warm-line/);assert.doesNotMatch(title,/留在手边|private@example/);
  }
  assert.ok(h.run('HOME_WARM_LINES.length')>=10);assert.equal(h.run('new Set(HOME_WARM_LINES).size'),h.run('HOME_WARM_LINES.length'));
+ assert.equal(h.run('HOME_WARM_LINES.length'),16);assert.match(h.run('HOME_WARM_LINES.join(" ")'),/家常/);assert.match(h.run('HOME_WARM_LINES.join(" ")'),/拿手菜/);
+ assert.match(h.run('home()'),/class="home-intro-description"><span>记录配方，算清成本。<\/span><span>让每一次下厨都有答案。<\/span>/);
+
  const phrase=h.run('homeWarmLine');h.run("openPage('home');openPage('me');openPage('home')");
  assert.ok(h.el('#app').innerHTML.includes(phrase));
  h.run("state.profile.name='';activeUser.user_metadata={display_name:'<云仔>'}");
  assert.match(h.run('homeIntroTitle()'),/&lt;云仔&gt;/);
  h.run("activeUser.user_metadata={};state.profile.name=''");
- assert.match(h.run('homeIntroTitle()'),/，烘焙师。/);assert.doesNotMatch(h.run('homeIntroTitle()'),/private@example/);
+ assert.match(h.run('homeIntroTitle()'),/，朋友。/);assert.doesNotMatch(h.run('homeIntroTitle()'),/private@example/);
  h.run('activeUser=null');assert.match(h.run('homeIntroTitle()'),/留在手边/);
 });
 test('导入配方、保存、倍数、采购清单、收藏、制作模式',()=>{

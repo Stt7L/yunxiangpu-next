@@ -332,4 +332,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 /* Personal greeting has its own hierarchy; guest brand headline stays unchanged. */
 .home-intro h1.home-greeting-title{font-size:clamp(26px,7.8vw,39px);line-height:1.2;letter-spacing:-.035em;overflow-wrap:anywhere;text-wrap:pretty}
 .home-intro h1.home-greeting-title .home-warm-line{display:block;margin-top:7px;font-size:.73em;line-height:1.32;letter-spacing:-.015em;font-weight:650;color:#50665a}
+/* Chinese copy wraps between complete sentences, not at an isolated last glyph. */
+.home-intro>div:first-child{flex:1;min-width:0}
+.home-intro p.home-intro-description{display:flex;flex-wrap:wrap;max-width:none;column-gap:.4em;row-gap:0;line-height:1.55}
+.home-intro-description>span{display:inline-block;white-space:nowrap}
+
 @media(min-width:900px){.home-intro h1.home-greeting-title{font-size:clamp(38px,4.1vw,54px)}.home-intro h1.home-greeting-title .home-warm-line{margin-top:8px}}
