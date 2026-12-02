@@ -146,24 +146,85 @@ export function packLightProjection(light,pose,scale,offset,width,height){
  const a=project(light.center-light.width/2),b=project(light.center+light.width/2);
  return {x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,span:Math.hypot(b[0]-a[0],b[1]-a[1]),angle:Math.atan2(b[1]-a[1],b[0]-a[0])};
 }
-function paintSealLight(ctx,light,pose,scale,offset,width,height){
- if(!ctx||!light||light.power<.001||scale<=0)return;
- const p=packLightProjection(light,pose,scale,offset,width,height),energy=pkClamp(light.power)*(.965+.035*Math.sin((pose.time||0)*5.7));
- const span=p.span,half=span*.5,rise=light.height*scale;
- const ellipse=(x,y,rx,ry,stops,level)=>{
-  if(rx<=0||ry<=0)return;ctx.save();ctx.translate(x,y);ctx.scale(rx,ry);
-  const g=ctx.createRadialGradient(0,0,0,0,0,1);
-  for(const [at,rgb,alpha] of stops)g.addColorStop(at,'rgba('+rgb+','+pkClamp(alpha*level)+')');
-  ctx.fillStyle=g;ctx.fillRect(-1,-1,2,2);ctx.restore();
- };
- ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);
- // Two bounded soft fields and a thin aperture-local highlight. Every field has
- // explicit transparent outer stops instead of a clipped or opaque shader quad.
- ellipse(0,-rise*.25,half*1.40+scale*.54,rise*.98,[ [0,'255,197,60',.34],[.34,'255,208,95',.22],[.72,'255,198,64',.065],[1,'255,198,64',0] ],energy);
- ellipse(0,-rise*.17,half*.72+scale*.18,rise*.78,[ [0,'255,243,180',.66],[.22,'255,218,112',.47],[.59,'255,199,55',.14],[1,'255,199,55',0] ],energy);
- ellipse(0,0,half+scale*.23,scale*.18,[ [0,'255,245,191',.83],[.28,'255,218,112',.47],[.70,'255,198,60',.10],[1,'255,198,60',0] ],energy);
- ellipse(half,0,scale*.30+half*.24,scale*.032,[ [0,'255,255,221',.96],[.42,'255,233,150',.60],[1,'255,203,75',0] ],energy);
- ctx.restore();
+// Original v20 optical field (same world-space coefficients and color stops).
+// Rasterize explicit RGBA pixels onto 2D canvases instead of handing a transparent
+// colored quad to a mobile WebGL compositor. The foreground flare remains separate.
+const lightBellTable=Float32Array.from({length:1025},(_,i)=>Math.exp(-Math.pow(i*4.5/1024,2)));
+function pkBell(v){const i=Math.abs(v)*1024/4.5;if(i>=1024)return 0;const j=i|0;return lightBellTable[j]+(lightBellTable[j+1]-lightBellTable[j])*(i-j)}
+function pkSmooth(a,b,v){const t=pkClamp((v-a)/(b-a));return t*t*(3-2*t)}
+// Reuse the output buffer; no allocations inside either pixel loop.
+function writeSealPixel(data,index,light,span,x,y,viewportFade,radiance,pass){
+ const half=span*.5;
+ let alpha,tint,g,b;
+ if(!pass){
+  const rise=Math.max(0,y),upGate=pkSmooth(-.17,.035,y);
+  const narrow=.047+half*.59+rise*.080,wide=.16+half*1.04+rise*.12;
+  const vertical=pkBell(rise/(light.height*.65))*(1-pkSmooth(light.height*.73,light.height*1.26,rise));
+  const core=pkBell((x-.04*span)/narrow)*vertical*upGate;
+  const halo=pkBell((x-.015*span)/wide)*pkBell((y-.13)/(light.height*.74))*(1-pkSmooth(light.height*.68,light.height*1.28,rise))*pkSmooth(-.58,.07,y);
+  const base=pkBell(x/(.10+half*1.05))*pkBell(y/(.17+.06*light.power));
+  const energy=radiance*(1.53*core+.40*halo+.40*base);
+  alpha=Math.min(.96,(1-Math.exp(-energy*1.72))*viewportFade);
+  tint=pkClamp(core*.82+base*.25);g=.79+.18*tint;b=.025+.455*tint;
+ }else{
+  const beyond=Math.max(Math.abs(x)-half,0),edge=pkBell(beyond/(.045+span*.025));
+  const seam=edge*pkBell(y/.020),contact=edge*pkBell(y/(.065+span*.026))*.55;
+  const tipX=x-half,focus=pkBell(tipX/(.080+span*.035))*pkBell(y/.080);
+  const streak=pkBell(tipX/(.22+span*.37))*pkBell(y/.025);
+  const bloom=pkBell(tipX/(.21+span*.12))*pkBell(y/(.17+span*.055));
+  const energy=radiance*(1.28*seam+.49*contact+1.25*focus+.47*streak+.29*bloom);
+  alpha=Math.min(.98,(1-Math.exp(-energy*1.65))*viewportFade);
+  tint=pkClamp(.80*seam+.67*focus+.22*streak);g=.82+.18*tint;b=.10+.68*tint;
+ }
+ // Canvas2D premultiplies ImageData itself. Zero-alpha pixels have zero RGB.
+ if(alpha<.002||!Number.isFinite(alpha)){data[index]=data[index+1]=data[index+2]=data[index+3]=0;return}
+ data[index]=255;data[index+1]=g*255;data[index+2]=b*255;data[index+3]=alpha*255;
+}
+// For regression tests: sample the same response that is rasterized during the tear.
+export function packLightSample(light,span,x,y,fade=1,pass=0,time=0){
+ const rgba=new Uint8ClampedArray(4);
+ writeSealPixel(rgba,0,light,span,x,y,pkClamp(fade),light.power*(.965+.035*Math.sin(time*5.7)),pass);
+ return Array.from(rgba);
+}
+function createSealLightLayer(front=false){
+ const canvas=document.createElement('canvas'),tile=document.createElement('canvas');
+ canvas.className='pack-light-canvas'+(front?' pack-light-front':'');canvas.setAttribute('aria-hidden','true');
+ const ctx=canvas.getContext('2d'),tc=tile.getContext('2d');let frame=null,dirty=false;
+ function clear(){if(dirty){ctx?.clearRect(0,0,canvas.width,canvas.height);dirty=false}}
+ function resize(w,h){
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;dirty=false}
+ }
+ function paint(light,pose,scale,offset,w,h){
+  if(!ctx||!tc||light?.power<.001||!light||!Number.isFinite(scale)||scale<=0)return;
+  const p=packLightProjection(light,pose,scale,offset,w,h),span=Math.max(.002,p.span/scale);
+  const radiance=light.power*(.965+.035*Math.sin((pose.time||0)*5.7));
+  const cs=Math.cos(p.angle),sn=Math.sin(p.angle);
+  // Bounds match the old optical quad; narrow seam uses more vertical samples.
+  // Rasterize only the portion visible inside the stage and keep the sampling
+  // density independent of DPR, so the broad falloff stays cheap on mobile.
+  const extent=(light.width+light.spread*5.4+1.65)*.5;
+  const top=front ? .70 : light.height*1.48+.38,bottom=front ? .70 : .74;
+  const corners=[[0,0],[w,0],[0,h],[w,h]].map(([sx,sy])=>{const dx=(sx-p.x)/scale,dy=(sy-p.y)/scale;return {x:dx*cs+dy*sn,y:dx*sn-dy*cs}});
+  const xmin=Math.max(-extent,Math.min(...corners.map(c=>c.x))),xmax=Math.min(extent,Math.max(...corners.map(c=>c.x)));
+  const ymin=Math.max(-bottom,Math.min(...corners.map(c=>c.y))),ymax=Math.min(top,Math.max(...corners.map(c=>c.y)));
+  if(xmax<=xmin||ymax<=ymin)return;
+  const dx=xmax-xmin,dy=ymax-ymin;
+  const tw=Math.max(16,Math.min(256,Math.ceil(dx*(front?40:36)/8)*8)),th=Math.max(16,Math.min(front?196:160,Math.ceil(dy*(front?132:40)/8)*8));
+  if(!frame||frame.width!==tw||frame.height!==th){tile.width=tw;tile.height=th;frame=tc.createImageData(tw,th)}
+  const data=frame.data,stepX=dx/tw,stepY=dy/th;
+  for(let j=0;j<th;j++){
+   const y=ymax-(j+.5)*stepY;
+   for(let i=0;i<tw;i++){
+    const x=xmin+(i+.5)*stepX,px=p.x+(x*cs+y*sn)*scale,py=p.y+(x*sn-y*cs)*scale;
+    const fade=pkSmooth(0,.66,py/scale)*pkSmooth(0,.47,Math.min(px,w-px)/scale);
+    writeSealPixel(data,(j*tw+i)*4,light,span,x,y,fade,radiance,front?1:0);
+   }
+  }
+  tc.putImageData(frame,0,0);
+  ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);
+  ctx.drawImage(tile,xmin*scale,-ymax*scale,dx*scale,dy*scale);ctx.restore();dirty=true;
+ }
+ return {canvas,clear,resize,paint,dispose:()=>canvas.remove()};
 }
 const pkPointV=`precision mediump float;attribute vec3 aPos;attribute vec4 aData;uniform vec2 uViewport,uOffset;uniform float uScale;varying vec4 vData;void main(){float w=1.-aPos.z/8.;gl_Position=vec4((aPos.xy*uScale+uOffset*w)*2./uViewport,-aPos.z*.09,w);gl_PointSize=aData.x*uScale/w;vData=aData;}`;
 const pkPointF=`precision mediump float;varying vec4 vData;void main(){vec2 raw=gl_PointCoord*2.-1.;vec2 q=raw;q.x*=vData.z;float radius=length(q);float g=exp(-radius*radius*5.8)*(1.-smoothstep(.45,1.,radius))*(1.-smoothstep(.54,1.,abs(raw.x)))*(1.-smoothstep(.73,1.,abs(raw.y)));vec3 c=mix(vec3(.99,.72,.37),vec3(.28,.80,.68),vData.w);c=mix(c,vec3(1.,.92,.75),pow(g,4.)*.25);float a=clamp(g*vData.y,0.,1.);gl_FragColor=vec4(c*a,a);}`;
@@ -177,13 +238,13 @@ function pkCardTexture(gl,card,i){const cn=document.createElement('canvas');cn.w
 }
 function pkBackTexture(gl){const cn=document.createElement('canvas');cn.width=256;cn.height=358;const c=cn.getContext('2d'),g=c.createLinearGradient(0,0,256,358);g.addColorStop(0,'#739b83');g.addColorStop(.45,'#173e32');g.addColorStop(1,'#305f4c');c.fillStyle=g;c.fillRect(0,0,256,358);c.strokeStyle='#e6d49a';c.lineWidth=2;c.strokeRect(12,12,232,334);c.beginPath();c.arc(128,179,70,0,Math.PI*2);c.stroke();c.fillStyle='#e6d49a';c.textAlign='center';c.font='bold 68px serif';c.fillText('✦',128,202);c.font='bold 11px sans-serif';c.fillText('YUNXIANGPU · RECIPE CLUB',128,36);c.fillText('THE DAILY DRAW',128,333);const tex=pkTexture(gl);tex.upload(cn);return tex}
 function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:false,depth:true})}catch{return null}if(!gl)return null;
- try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;const lightCanvas=document.createElement('canvas');lightCanvas.className='pack-light-canvas';lightCanvas.setAttribute('aria-hidden','true');const lightCtx=lightCanvas.getContext('2d');
+ try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;const lightBack=createSealLightLayer(),lightFront=createSealLightLayer(true),lightLayers=[lightBack,lightFront];
  const locations=new Map(),uni=(p,n)=>{let x=locations.get(p);if(!x){x=new Map();locations.set(p,x)}if(!x.has(n))x.set(n,gl.getUniformLocation(p,n));return x.get(n)},attr=(p,n)=>gl.getAttribLocation(p,n),u1=(p,n,v)=>gl.uniform1f(uni(p,n),v),u2=(p,n,v)=>gl.uniform2f(uni(p,n),...v),u3=(p,n,v)=>gl.uniform3f(uni(p,n),...v);
- function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}if(lightCanvas.width!==nw||lightCanvas.height!==nh){lightCanvas.width=nw;lightCanvas.height=nh}if(canvas.parentNode&&lightCanvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightCanvas,canvas);lightCanvas.classList.toggle('pack-light-deal',canvas.classList.contains('pack-card-webgl'));w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
+ function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}for(const layer of lightLayers){layer.resize(nw,nh);layer.canvas.classList.toggle('pack-light-deal',canvas.classList.contains('pack-card-webgl'))}if(canvas.parentNode){if(lightBack.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightBack.canvas,canvas);if(lightFront.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightFront.canvas,canvas.nextSibling)}w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
  function view(s,off){scale=s;offset=off}
- function begin(s,off){view(s,off);lightCtx?.clearRect(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
+ function begin(s,off){view(s,off);for(const layer of lightLayers)layer.clear();gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
  function draw(kind,side,tex,o,geometry=grid){if(o.opacity===0)return;gl.useProgram(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,geometry.vb);const a=attr(mesh,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geometry.ib);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.t);gl.uniform1i(uni(mesh,'uMap'),0);u2(mesh,'uViewport',[w,h]);u2(mesh,'uOffset',offset);u2(mesh,'uRotate',o.rot||[0,0]);u3(mesh,'uMove',o.move||[0,0,0]);for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uTear:o.tear||0,uExit:o.exit||0,uSide:side,uKind:kind,uTime:o.time||0,uCardAspect:5/7,uCardThickness:PACK_CARD_THICKNESS,uHasMap:1,uFlash:o.flash||0,uLight:o.light?.power||0,uOpacity:o.opacity??1}))u1(mesh,k,v);gl.drawElements(gl.TRIANGLES,geometry.n,gl.UNSIGNED_SHORT,0)}
- function sealLight(o,pass=0){if(!pass)paintSealLight(lightCtx,o.light,o,scale,offset,w,h)}
+ function sealLight(o,pass=0){lightLayers[pass]?.paint(o.light,o,scale,offset,w,h)}
  function pouch(o){
   const fading=o.opacity<1;if(fading){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
   draw(0,-1,packet,o);draw(0,1,packet,o);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o);draw(1,1,packet,o)}
@@ -191,7 +252,7 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
  }
  function card(i,o){draw(4,-1,back,o);draw(3,1,cardTextures[i]||blank,o);draw(5,1,blank,o,edge)}
  function lights(data){if(!data.length)return;gl.useProgram(points);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const a=attr(points,'aPos'),b=attr(points,'aData');gl.enableVertexAttribArray(a);gl.enableVertexAttribArray(b);gl.vertexAttribPointer(a,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(b,4,gl.FLOAT,false,28,12);u2(points,'uViewport',[w,h]);u2(points,'uOffset',offset);u1(points,'uScale',scale);gl.drawArrays(gl.POINTS,0,data.length/7);gl.disableVertexAttribArray(b);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
- function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);lightCanvas.remove();}
+ function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);for(const layer of lightLayers)layer.dispose();}
  canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,sealLight,dispose,cardTextures,gl,packet};
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.

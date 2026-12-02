@@ -2,7 +2,7 @@ import { ASSETS } from './assets.js?v=19';
 import { ICON_PATHS, INGREDIENT_ICON_PATHS } from './icons.js?v=19';
 import { motionAllowed, playMotion, cancelMotion, spring, revealIn, stopReveal, prepareImages, numberSnapshot, animateNumbers, animateValue, startMarquee } from './motion.js';
 import { CloudWorkspace, createCloudClient, supabaseTransport, chooseSessionPersistence, sessionPersistence, sharedTransport, mergeSharedCatalog, randomFeatured } from './cloud.js?v=21';
-import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=21';
+import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=22';
 import { NEXT_SITE_URL } from './cloud-config.js';
 import { SEEDS, CATEGORIES, UNITS, defaultState, validAvatar, clone, id, norm, num, qty, unitName, money, moneyRange, displayQty, freshRecipe, freshIngredient, normalizeRecipe, lookupPrice, itemUnitPrice, ingredientCost, recipeCosts, parseRecipeText, quantityRange, normalizeOCRText, formatIngredientAmount, normalizePrice, readState, writeState, backupState, parseBackup, mergeBackup, addToShopping } from './core.js?v=21';
 

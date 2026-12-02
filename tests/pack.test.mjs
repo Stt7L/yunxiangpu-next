@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
-import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds,packDragAttitude,packIdleLift,packLightProjection} from '../src/pack-scene.js';
+import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds,packDragAttitude,packIdleLift,packLightProjection,packLightSample} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
  const original=JSON.stringify(recipes),cards=drawRecipePack(recipes,5,[],()=>.4);
@@ -53,3 +53,18 @@ test('sealed pouch hovers vertically by a few pixels, user drag has bounded pitc
  for(const dir of [-1,1]){const g=packGuideBounds(212,320,{rot:[.2*dir,.39*dir],roll:0,move:[0,.024,.02]});assert.ok(g.left>=212*.085&&g.right>=212*.085);assert.ok(Math.abs(g.dy)<30&&Math.abs(g.tilt)<15)}
 });
 test('transparent mobile light projection follows open seal and continuous pose',()=>{const pose={rot:[0,0],roll:0,move:[0,0,0]};const a=packLightProjection(packSealLight(.2),pose,100,[0,0],390,800),b=packLightProjection(packSealLight(.8),pose,100,[0,0],390,800);assert.ok(b.span>a.span&&b.x>a.x);assert.equal(a.y,b.y);assert.ok(a.y>0&&a.y<400);const moved=packLightProjection(packSealLight(.8),{...pose,move:[0,.1,0]},100,[0,0],390,800);assert.ok(moved.y<b.y);});
+test('restored v20 optical field keeps saturated vertical bloom, bright seam and transparent edges',()=>{
+ const l=packSealLight(.8),span=l.width;const bell=x=>Math.exp(-x*x),clamp=x=>Math.max(0,Math.min(1,x)),smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)};
+ function reference(x,y,fade,pass){
+  const half=span*.5,radiance=l.power*.965;let alpha,g,b;
+  if(!pass){const rise=Math.max(0,y),core=bell((x-.04*span)/(.047+half*.59+rise*.080))*bell(rise/(l.height*.65))*(1-smooth(l.height*.73,l.height*1.26,rise))*smooth(-.17,.035,y),halo=bell((x-.015*span)/(.16+half*1.04+rise*.12))*bell((y-.13)/(l.height*.74))*(1-smooth(l.height*.68,l.height*1.28,rise))*smooth(-.58,.07,y),base=bell(x/(.10+half*1.05))*bell(y/(.17+.06*l.power)),energy=radiance*(1.53*core+.40*halo+.40*base),tint=clamp(core*.82+base*.25);alpha=Math.min(.96,(1-Math.exp(-energy*1.72))*fade);g=.79+.18*tint;b=.025+.455*tint;}
+  else{const edge=bell(Math.max(Math.abs(x)-half,0)/(.045+span*.025)),seam=edge*bell(y/.020),contact=edge*bell(y/(.065+span*.026))*.55,tip=x-half,focus=bell(tip/(.080+span*.035))*bell(y/.080),streak=bell(tip/(.22+span*.37))*bell(y/.025),bloom=bell(tip/(.21+span*.12))*bell(y/(.17+span*.055)),energy=radiance*(1.28*seam+.49*contact+1.25*focus+.47*streak+.29*bloom),tint=clamp(.80*seam+.67*focus+.22*streak);alpha=Math.min(.98,(1-Math.exp(-energy*1.65))*fade);g=.82+.18*tint;b=.10+.68*tint;}
+  return Array.from(new Uint8ClampedArray(alpha<.002?[0,0,0,0]:[255,g*255,b*255,alpha*255]));
+ }
+ for(const pass of [0,1])for(const x of [-2,-.6,0,.35,.8,1.6,4])for(const y of [-.7,-.2,-.02,0,.02,.08,.25,.7,1.6,3])for(const fade of [0,.4,1]){
+  const actual=packLightSample(l,span,x,y,fade,pass),old=reference(x,y,fade,pass);
+  assert.ok(actual.every((v,i)=>Math.abs(v-old[i])<=1),JSON.stringify({x,y,fade,pass,actual,old}));
+ }
+ assert.ok(packLightSample(l,span,0,.35)[3]>200);assert.ok(packLightSample(l,span,span/2,0,1,1)[3]>230);
+ assert.deepEqual(packLightSample(l,span,0,0,0,1),[0,0,0,0]);assert.deepEqual(packLightSample(packSealLight(0),0,0,0),[0,0,0,0]);
+});

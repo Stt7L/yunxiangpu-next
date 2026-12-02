@@ -218,6 +218,8 @@
 /* Separate transparent light field prevents mobile GPU alpha-compositing artifacts. */
 .pack-light-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;z-index:2}
 .pack-light-canvas.pack-light-deal{z-index:7}
+.pack-light-canvas.pack-light-front{z-index:3}
+.pack-light-canvas.pack-light-front.pack-light-deal{z-index:8}
 @media(prefers-reduced-motion:reduce){.pack-light-canvas.pack-light-deal{display:none}}
 /* The light volume and settling foil share full-stage coordinates, including the heading area. */
 .pack-sealed-webgl{inset:0;width:100%;height:100%;z-index:3}
