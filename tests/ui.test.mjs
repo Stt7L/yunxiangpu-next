@@ -182,18 +182,31 @@ test('未上传封面时不借用同分类或其他食谱图片；所有封面�
  const h=harness();
  h.run("openEditor(parseRecipeText('无图蛋糕\\n鸡蛋2个'));actions['save-recipe']()");
  assert.equal(h.run('state.recipes[0].cover'),'');assert.equal(h.run('getCover(state.recipes[0])'),'');
- assert.match(h.el('#overlay').innerHTML,/暂无封面/);
+ assert.match(h.el('#overlay').innerHTML,/name-cover-title[^>]*><span class="recipe-title-main">无图蛋糕/);
  assert.doesNotMatch(h.el('#overlay').innerHTML,/<div class="detail-cover[^>]*"><img/);
  assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/<img/);
- assert.match(h.run('coverHTML(state.recipes[0])'),/暂无封面/);
+ assert.match(h.run('coverHTML(state.recipes[0])'),/name-cover-title[^>]*><span class="recipe-title-main">无图蛋糕/);
  assert.doesNotMatch(h.run('packCard(state.recipes[0],0)'),/<img/);
- assert.match(h.run('packCard(state.recipes[0],0)'),/暂无封面/);
+ assert.match(h.run('packCard(state.recipes[0],0)'),/pack-name-title[^>]*><span class="recipe-title-main">无图蛋糕/);
  assert.doesNotMatch(h.run('coverHTML({...state.recipes[0],category:"新分类",cover:"seed:999999"})'),/<img/);
+ const long='轻乳酪蛋糕开心果奶油夹层（蛋白部分）';
+ const formatted=h.run('recipeTitleHTML('+JSON.stringify(long)+')');
+ assert.match(formatted,/recipe-title-main[^>]*>轻乳酪蛋糕开心果奶油夹层/);
+ assert.match(formatted,/recipe-title-qualifier[^>]*>（蛋白部分）/);
+ assert.match(h.run('coverHTML({...state.recipes[0],name:'+JSON.stringify(long)+'})'),/name-size-long|name-size-xl/);
+ assert.match(h.run('recipeTitleHTML("<食材&配方>")'),/&lt;食材&amp;配方&gt;/);
+ assert.match(h.run('coverNameSize("杏仁")'),/name-size-regular/);
+ assert.match(h.run('coverNameSize("非常非常非常非常非常非常非常非常非常非常非常长的食谱名称")'),/name-size-xl/);
+ const wrapped=JSON.parse(h.run('JSON.stringify(pkTitleLines({measureText:s=>({width:Array.from(s).length})},"特制香草海盐焦糖奶油芝士夹心面包",6,2))'));
+ assert.equal(wrapped.length,2);assert.ok(wrapped.every(s=>Array.from(s).length<=6));assert.ok(wrapped[1].endsWith('…'));
+ assert.match(h.run('packCard({...state.recipes[0],name:'+JSON.stringify(long)+'},0)'),/pack-name-card/);
+
+
  assert.match(h.run('coverHTML(SEEDS[0])'),/<img src="data:image/);
  assert.match(h.run('packCard(SEEDS[0],0)'),/<img src="data:image/);
  h.run('state.recipes[0].cover="data:image/png;base64,iVBORw0KGgo="');
  assert.match(h.run('coverHTML(state.recipes[0])'),/src="data:image\/png;base64,iVBORw0KGgo="/);
  h.run("actions['edit-recipe']({dataset:{id:state.recipes[0].id}});actions['remove-cover']();actions['save-recipe']()");
- assert.equal(h.run('state.recipes[0].cover'),'');assert.match(h.el('#overlay').innerHTML,/暂无封面/);
+ assert.equal(h.run('state.recipes[0].cover'),'');assert.match(h.el('#overlay').innerHTML,/name-cover-title[^>]*><span class="recipe-title-main">无图蛋糕/);
  assert.doesNotMatch(h.run('coverHTML(state.recipes[0])'),/<img/);
 });

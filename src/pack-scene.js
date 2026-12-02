@@ -233,7 +233,41 @@ function pkGrid(gl,n,m){const v=[],idx=[];for(let j=0;j<=m;j++)for(let i=0;i<=n;
  for(let j=0;j<m;j++)for(let i=0;i<n;i++){const a=j*(n+1)+i,b=a+1,c=a+n+1,d=c+1;idx.push(a,c,b,b,c,d)}
  const vb=gl.createBuffer(),ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);return {vb,ib,n:idx.length}}
 function pkTexture(gl,src){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([42,108,85,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const result={t,upload:null,ready:!src};const upload=im=>{gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);result.ready=true};result.upload=upload;if(src){const im=new Image();im.onload=()=>{if(!gl.isContextLost())upload(im)};im.src=src}return result}
-function pkCardTexture(gl,card,i){const cn=document.createElement('canvas');cn.width=512;cn.height=717;const c=cn.getContext('2d'),tex=pkTexture(gl),name=card.querySelector('.pack-card-copy strong')?.textContent||'食谱',cat=card.querySelector('.pack-card-category')?.textContent||'食谱',image=card.querySelector('.pack-card-image img'),colors=['#19362f','#373047','#493728','#483034','#263e49'],base=colors[i%5];function paint(im){c.fillStyle=base;c.fillRect(0,0,512,717);if(im?.naturalWidth){const s=Math.max(512/im.naturalWidth,610/im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s;c.drawImage(im,(512-w)/2,(610-h)/2,w,h)}const g=c.createLinearGradient(0,300,0,717);g.addColorStop(0,'transparent');g.addColorStop(.64,base);g.addColorStop(1,'#101a18');c.fillStyle=g;c.fillRect(0,300,512,417);c.strokeStyle='#cdbd96';c.lineWidth=2.5;c.strokeRect(4,4,504,709);c.fillStyle='#14231dcc';c.fillRect(20,20,124,48);c.fillStyle='#fff8e7';c.font='700 23px sans-serif';c.fillText(cat,31,52,100);c.textAlign='right';c.fillText(String(i+1).padStart(2,'0'),480,52);c.textAlign='left';c.fillStyle='#eee2af';c.font='700 15px sans-serif';c.fillText('RECIPE COLLECTION · '+String(i+1).padStart(2,'0'),24,570);c.fillStyle='#fff9eb';c.font='800 38px sans-serif';c.fillText(name,24,625,464);c.strokeStyle='#fff3d144';c.lineWidth=2;c.beginPath();c.moveTo(24,652);c.lineTo(488,652);c.stroke();c.font='600 23px sans-serif';c.fillText('查看配方',24,688);tex.upload(cn)}
+// The same title survives the WebGL-to-DOM handoff; never stretch a long line to fit.
+function pkTitleLines(c,value,width,maxLines){
+ const lines=[];let line='';
+ for(const ch of Array.from(String(value||'食谱').trim())){
+  if(line&&c.measureText(line+ch).width>width){
+   const space=line.lastIndexOf(' ');
+   if(space>0&&/[A-Za-z0-9]$/.test(line)&&/[A-Za-z0-9]/.test(ch)){lines.push(line.slice(0,space).trim());line=line.slice(space+1)+ch}
+   else{lines.push(line.trim());line=ch.trimStart()}
+  }else line+=ch;
+ }
+ if(line.trim())lines.push(line.trim());
+ if(lines.length>maxLines){lines.length=maxLines;let last=lines[maxLines-1];while(last&&c.measureText(last+'…').width>width)last=Array.from(last).slice(0,-1).join('');lines[maxLines-1]=last+'…'}
+ return lines;
+}
+function pkCardTexture(gl,card,i){
+ const cn=document.createElement('canvas');cn.width=512;cn.height=717;
+ const c=cn.getContext('2d'),tex=pkTexture(gl),name=card.querySelector('.pack-card-copy strong, .pack-name-title')?.textContent||'食谱',cat=card.querySelector('.pack-card-category')?.textContent||'食谱',image=card.querySelector('.pack-card-image img'),colors=['#19362f','#373047','#493728','#483034','#263e49'],base=colors[i%5];
+ function paint(im){
+  c.fillStyle=base;c.fillRect(0,0,512,717);
+  if(im?.naturalWidth){const s=Math.max(512/im.naturalWidth,610/im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s;c.drawImage(im,(512-w)/2,(610-h)/2,w,h)}
+  if(!image){const bg=c.createLinearGradient(0,0,512,610);bg.addColorStop(0,base);bg.addColorStop(.5,'#526b5c');bg.addColorStop(1,base);c.fillStyle=bg;c.fillRect(0,0,512,717)}
+  const g=c.createLinearGradient(0,300,0,717);g.addColorStop(0,'transparent');g.addColorStop(.64,base);g.addColorStop(1,'#101a18');c.fillStyle=g;c.fillRect(0,300,512,417);
+  c.strokeStyle='#cdbd96';c.lineWidth=2.5;c.strokeRect(4,4,504,709);c.fillStyle='#14231dcc';c.fillRect(20,20,124,48);c.fillStyle='#fff8e7';c.font='700 23px sans-serif';c.fillText(cat,31,52,100);c.textAlign='right';c.fillText(String(i+1).padStart(2,'0'),480,52);c.textAlign='left';
+  if(!image){
+   c.textAlign='center';c.fillStyle='#eee2af';c.font='700 17px sans-serif';c.fillText('YUNXIANGPU · RECIPE',256,190);
+   const fs=name.length>22?34:43;c.font='800 '+fs+'px sans-serif';c.fillStyle='#fff9eb';
+   const lines=pkTitleLines(c,name,424,4),lh=fs*1.22,start=333-(lines.length-1)*lh/2;lines.forEach((line,j)=>c.fillText(line,256,start+j*lh));
+   c.fillStyle='#eee2af';c.fillRect(226,Math.min(514,start+(lines.length-1)*lh+30),60,2);c.textAlign='left';
+   c.font='700 15px sans-serif';c.fillText('RECIPE COLLECTION · '+String(i+1).padStart(2,'0'),24,620);
+  }else{
+   const fs=name.length>20?31:38;c.font='800 '+fs+'px sans-serif';const lines=pkTitleLines(c,name,464,3),lh=fs*1.12,start=625-(lines.length-1)*lh;
+   c.fillStyle='#eee2af';c.font='700 15px sans-serif';c.fillText('RECIPE COLLECTION · '+String(i+1).padStart(2,'0'),24,start-32);c.fillStyle='#fff9eb';c.font='800 '+fs+'px sans-serif';lines.forEach((line,j)=>c.fillText(line,24,start+j*lh));
+  }
+  c.strokeStyle='#fff3d144';c.lineWidth=2;c.beginPath();c.moveTo(24,652);c.lineTo(488,652);c.stroke();c.fillStyle='#fff9eb';c.font='600 23px sans-serif';c.fillText('查看配方',24,688);tex.upload(cn)
+ }
  paint(image?.complete?image:null);if(image&&!image.complete)image.addEventListener('load',()=>{if(!gl.isContextLost())paint(image)},{once:true});return tex;
 }
 function pkBackTexture(gl){const cn=document.createElement('canvas');cn.width=256;cn.height=358;const c=cn.getContext('2d'),g=c.createLinearGradient(0,0,256,358);g.addColorStop(0,'#739b83');g.addColorStop(.45,'#173e32');g.addColorStop(1,'#305f4c');c.fillStyle=g;c.fillRect(0,0,256,358);c.strokeStyle='#e6d49a';c.lineWidth=2;c.strokeRect(12,12,232,334);c.beginPath();c.arc(128,179,70,0,Math.PI*2);c.stroke();c.fillStyle='#e6d49a';c.textAlign='center';c.font='bold 68px serif';c.fillText('✦',128,202);c.font='bold 11px sans-serif';c.fillText('YUNXIANGPU · RECIPE CLUB',128,36);c.fillText('THE DAILY DRAW',128,333);const tex=pkTexture(gl);tex.upload(cn);return tex}

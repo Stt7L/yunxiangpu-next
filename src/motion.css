@@ -338,3 +338,58 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .home-intro-description>span{display:inline-block;white-space:nowrap}
 
 @media(min-width:900px){.home-intro h1.home-greeting-title{font-size:clamp(38px,4.1vw,54px)}.home-intro h1.home-greeting-title .home-warm-line{margin-top:8px}}
+/* Editorial, name-only covers — recipe names instead of a generic empty photo. */
+.recipe-cover,.detail-cover{container-type:inline-size}
+.cover-art.name-cover{display:flex;align-items:center;justify-content:center;text-align:center;padding:12px 10px 24px;color:#345549;background:linear-gradient(145deg,#f2f7f2,#e0ece5);overflow:hidden}
+.tone-gold .cover-art.name-cover{color:#886841;background:linear-gradient(145deg,#fcf7eb,#f0e5d2)}
+.tone-pink .cover-art.name-cover{color:#7d5858;background:linear-gradient(145deg,#fbf2ef,#ecdedb)}
+.tone-soft .cover-art.name-cover{color:#535e57;background:linear-gradient(145deg,#f2f4f1,#e3e9e3)}
+.name-cover::before{content:"";position:absolute;inset:9px;border:1px solid currentColor;opacity:.14;border-radius:11px;pointer-events:none}
+.name-cover-inner{position:relative;min-width:0;max-width:100%;width:100%;display:flex;flex-direction:column;align-items:center;gap:4px}
+.name-cover-brand{font-size:7px;font-weight:650;letter-spacing:.12em;opacity:.72;white-space:nowrap}
+.name-cover-title{display:block;width:100%;max-width:100%;font-size:clamp(16px,4.3vw,27px);font-size:clamp(16px,13cqi,31px);font-weight:770;line-height:1.19;letter-spacing:-.025em}
+.name-size-long .name-cover-title{font-size:clamp(14px,10.8cqi,27px)}
+.name-size-xl .name-cover-title{font-size:clamp(12px,9.4cqi,23px)}
+.recipe-title-main,.recipe-title-qualifier{display:block;max-width:100%;overflow-wrap:anywhere;word-break:normal;line-break:strict;text-wrap:balance}
+.recipe-title-qualifier{font-size:.82em;font-weight:600;opacity:.76;margin-top:3px;line-height:1.25}
+.name-cover-title .recipe-title-main{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.name-cover-title .recipe-title-main:not(:last-child){-webkit-line-clamp:2}
+.name-cover-title .recipe-title-qualifier{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;font-size:.68em}
+.name-cover-rule{width:22px;height:1px;background:currentColor;opacity:.38;margin-top:2px}
+.detail-cover .name-cover{padding:25px 28px 35px}
+.detail-cover .name-cover::before{inset:15px;border-radius:16px}
+.detail-cover .name-cover-inner{gap:8px;max-width:90%}
+.detail-cover .name-cover-brand{font-size:10px}
+.detail-cover .name-cover-title{font-size:clamp(23px,9cqi,42px)}
+.detail-cover .name-size-long .name-cover-title{font-size:clamp(21px,7.8cqi,36px)}
+.detail-cover .name-size-xl .name-cover-title{font-size:clamp(17px,6.2cqi,29px)}
+.detail-cover .name-cover-title .recipe-title-main{-webkit-line-clamp:4}
+.detail-cover .name-cover-title .recipe-title-main:not(:last-child){-webkit-line-clamp:3}
+.detail-cover .name-cover-title .recipe-title-qualifier{-webkit-line-clamp:2}
+.small-cover .name-cover,.award-recipe .name-cover,.milestone-recipe .name-cover{padding:4px}
+.small-cover .name-cover::before,.award-recipe .name-cover::before,.milestone-recipe .name-cover::before,.small-cover .name-cover-brand,.small-cover .name-cover-rule,.award-recipe .name-cover-brand,.award-recipe .name-cover-rule,.milestone-recipe .name-cover-brand,.milestone-recipe .name-cover-rule{display:none}
+.small-cover .name-cover-title,.award-recipe .name-cover-title,.milestone-recipe .name-cover-title{font-size:10px;line-height:1.2;letter-spacing:0}
+.small-cover .name-cover-title .recipe-title-qualifier,.award-recipe .name-cover-title .recipe-title-qualifier,.milestone-recipe .name-cover-title .recipe-title-qualifier{display:none}
+.small-cover .name-cover-title .recipe-title-main,.award-recipe .name-cover-title .recipe-title-main,.milestone-recipe .name-cover-title .recipe-title-main{-webkit-line-clamp:3}
+.recipe-card .card-main{display:flex;flex-direction:column;align-items:stretch;height:100%}
+.recipe-card .recipe-cover{flex:none;width:100%}
+/* The category and favorite button form their own top row on name cards. */
+.recipe-card .name-cover-shell .cover-category{top:12px;bottom:auto;max-width:calc(100% - 61px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recipe-card .name-cover-shell .name-cover{padding:53px 10px 4px;justify-content:flex-start}
+.recipe-card .name-cover-shell .name-cover-inner{gap:0;margin-block:auto;flex-shrink:0}
+.recipe-card .name-cover-shell .name-cover-brand,.recipe-card .name-cover-shell .name-cover-rule{display:none}
+.recipe-card .name-cover-shell .name-size-long .name-cover-title{font-size:clamp(13px,10.2cqi,27px)}
+.recipe-card .name-cover-shell .name-size-xl .name-cover-title{font-size:clamp(11px,8.2cqi,22px);line-height:1.1}
+.recipe-card .name-cover-shell .name-size-xl .recipe-title-qualifier{margin-top:1px}
+.recipe-card .name-cover-shell .name-size-xl .recipe-title-main:not(:last-child){-webkit-line-clamp:3}
+@container(min-width:225px){.recipe-card .name-cover-shell .name-cover{padding-bottom:15px}.recipe-card .name-cover-shell .name-cover-rule{display:block;margin-top:8px}}
+
+.recipe-card-body{flex:1;display:flex;flex-direction:column}
+.recipe-card-body h3{white-space:normal;text-overflow:clip;min-height:2.65em;margin-bottom:8px;line-height:1.32}
+.recipe-card-body h3 .recipe-title-main{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.recipe-card-body h3 .recipe-title-main:not(:last-child){-webkit-line-clamp:4}
+.recipe-card-body h3 .recipe-title-qualifier{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:#626a64}
+.recipe-card-body .recipe-meta{margin-top:auto}
+.row-description strong,.milestone-entry-copy strong{white-space:normal;text-overflow:clip;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;line-break:strict;text-wrap:pretty}
+.detail-hero-title>div{min-width:0}
+.detail-hero-title h1 .recipe-title-qualifier{font-size:.7em;color:#626a64}
