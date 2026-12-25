@@ -45,12 +45,12 @@ export function packFlashVisibility(opening=0){
  return 1-.96*pkEase((e-.32)/.42);
 }
 const pkVtx=`
-precision mediump float;
+precision highp float;
 attribute vec2 aUV;
 uniform vec2 uViewport,uOffset,uRotate;
 uniform vec3 uMove;
-uniform float uScale,uRoll,uTear,uExit,uSide,uKind,uTime,uCardAspect,uCardThickness;
-varying vec2 vUV;varying vec3 vNormal,vPos;varying float vFold;
+uniform mediump float uScale,uRoll,uTear,uExit,uSide,uKind,uTime,uCardAspect,uCardThickness;
+varying mediump vec2 vUV;varying mediump vec3 vNormal,vPos;varying mediump float vFold;
 vec2 roundCard(vec2 q){vec2 h=vec2(1.06,1.06/uCardAspect),r=vec2(.082);vec2 d=max(abs(q)-h+r,0.);float l=length(d);return l>.082?q-sign(q)*d*(1.-.082/l):q;}
 vec3 shape(vec2 uv){
  float u=uv.x,v=uv.y;float x=(u-.5)*2.12,y=(.5-v)*3.2;
@@ -69,10 +69,16 @@ vec3 shape(vec2 uv){
  float belly=pow(max(0.,sin(3.14159*t)),.56)*edge;
  float released=smoothstep(0.,.23,uTear-u+uExit*.25);
  float mouth=exp(-t*13.)*released*edge;
- float wrinkles=sin(u*32.+v*12.)*.015+sin(u*17.-v*25.)*.012;
- float z=uSide*(.022+belly*.25+mouth*.29+wrinkles*edge);
- x+=sin(v*13.+u*5.)*.025*belly;
- y+=sin(u*19.+v*11.)*.018*edge;
+ // Tension fans out from the four heat-sealed corners; keep the print area calm.
+ float side=min(u,1.-u),hem=min(t,1.-t);
+ float stress=exp(-side*13.)*smoothstep(0.,.045,side);
+ float corner=exp(-hem*10.)*smoothstep(0.,.042,hem);
+ float wave=sin(50.*side-30.*hem+sin(v*16.))+sin(95.*side+23.*hem)*.42;
+ float pleat=sin(59.*u+sin(12.*u)*2.+t*29.)*.014+sin(95.*u-t*17.)*.006;
+ float wrinkles=stress*wave*.036+corner*pleat+belly*(sin(u*19.+v*12.)*.005+sin(u*12.-v*16.)*.004);
+ float z=uSide*(.022+belly*.242+mouth*.29+wrinkles);
+ x+=sin(v*13.+u*5.)*.012*belly;
+ y+=sin(u*19.+v*11.)*.009*belly;
  if(uKind>.5){ // One unbroken crimp strip, hinged at the moving tear front.
    // The released length is folded into a continuous circular arc, not translated vertically.
    float distance=max(0.,(uTear-u)*2.12),radius=.47,maxAngle=3.35;
@@ -84,40 +90,53 @@ vec3 shape(vec2 uv){
      y=base+curve*.57+strip*(.68+.32*cos(angle));
      z=curve*.82+strip*sin(angle)*.32;
    }else{y=base+strip;z=0.;}
-   z+=uSide*.020+sin(u*190.)*.009*edge;
+   // Taper the embossing into the unbroken seam so the strip meets the pouch.
+   z+=uSide*(.022+sin(u*207.35)*.0048*edge*(1.-smoothstep(.05,.117,v)));
    y+=sin(u*25.)*.007*released;
    // Detachment is only after the right edge releases; carry the curled foil rightward.
    float a=-uExit*.28,bx=x-1.06,by=y-base;
    x=1.06+bx*cos(a)-by*sin(a)+uExit*(3.7+uExit*2.6);
    y=base+bx*sin(a)+by*cos(a)+uExit*.48;
    z+=uExit*.30;
- }else{y-=mouth*.055;z+=uSide*sin(u*185.)*.009*smoothstep(.78,1.,v)*edge;}
+ }else{y-=mouth*.055;z+=uSide*sin(u*207.35)*.005*smoothstep(.935,.987,v)*edge;}
  return vec3(x,y,z);
 }
 vec3 rot(vec3 p){float cx=cos(uRotate.x),sx=sin(uRotate.x),cy=cos(uRotate.y),sy=sin(uRotate.y),cz=cos(uRoll),sz=sin(uRoll);p=vec3(p.x,p.y*cx-p.z*sx,p.y*sx+p.z*cx);p=vec3(p.x*cy+p.z*sy,p.y,-p.x*sy+p.z*cy);return vec3(p.x*cz-p.y*sz,p.x*sz+p.y*cz,p.z);}
 void main(){vec2 uv=aUV;if(uKind<.5)uv.y=mix(.119,1.,uv.y);else if(uKind<1.5)uv.y*=.119;
  vec3 p=shape(uv);vec3 dx=shape(vec2(min(1.,uv.x+.002),uv.y))-shape(vec2(max(0.,uv.x-.002),uv.y));vec3 dy=shape(vec2(uv.x,min(1.,uv.y+.002)))-shape(vec2(uv.x,max(0.,uv.y-.002)));
- vec3 n=cross(dy,dx);n=length(n)>.0001?normalize(n):vec3(0.,0.,1.);if(uSide<0.)n=-n;
+ vec3 n=cross(dy,dx);n=length(n)>.0000001?normalize(n):vec3(0.,0.,1.);if(uSide<0.)n=-n;
  p=rot(p)+uMove;vNormal=rot(n);vPos=p;vUV=uv;vFold=abs(n.z);
  float w=1.-p.z/8.;vec2 px=p.xy*uScale+uOffset*w;gl_Position=vec4(px*2./uViewport,-p.z*.09,w);
 }`;
 const pkFrag=`
 precision mediump float;
 uniform sampler2D uMap;uniform float uKind,uSide,uTear,uExit,uTime,uHasMap,uFlash,uOpacity,uLight;
-varying vec2 vUV;varying vec3 vNormal,vPos;varying float vFold;
+varying mediump vec2 vUV;varying mediump vec3 vNormal,vPos;varying mediump float vFold;
 void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=texture2D(uMap,uv);if(uKind<1.5&&tex.a<.19)discard;
  vec3 n=normalize(vNormal),eye=normalize(vec3(0.,0.,8.)-vPos);
  vec3 key=normalize(vec3(-3.,4.,5.)-vPos),rim=normalize(vec3(3.,1.,-3.)-vPos);
- float diffuse=max(dot(n,key),0.),spec=pow(max(dot(n,normalize(key+eye)),0.),28.),edge=pow(1.-abs(dot(n,eye)),3.);
+ float diffuse=max(dot(n,key),0.),spec=pow(max(dot(n,normalize(key+eye)),0.),28.),edge=pow(max(0.,1.-abs(dot(n,eye))),3.);
  vec3 color=tex.rgb;if(uKind<1.5&&uSide<0.)color=uKind>.5?mix(vec3(.57,.54,.46),tex.rgb,.42):mix(vec3(.07,.35,.28),tex.rgb,.28);
  if(uKind>2.5&&uKind<4.5&&uHasMap<.5)color=vec3(.08,.28,.22);
  if(uKind>4.5)color=vec3(.70,.65,.52);
- color=color*(.69+.36*diffuse)+vec3(1.,.87,.62)*spec*.30+vec3(.32,.9,.76)*edge*.34+max(0.,dot(n,rim))*.13;
+ color=color*(.77+.25*diffuse)+vec3(1.,.91,.69)*spec*.115+vec3(.4,.83,.72)*edge*.24+max(0.,dot(n,rim))*.12;
+ if(uKind<1.5){
+  // Selective metallization in the gold artwork and glossy varnish on green ink.
+  float gold=smoothstep(.046,.235,tex.r-tex.b)*smoothstep(.46,.81,tex.r);
+  float green=smoothstep(.04,.24,tex.g-tex.r);
+  float base=.33+.35*green+.56*gold;
+  vec3 ray=reflect(-eye,n);
+  float tilt=ray.x*.47+ray.y*.18+(vUV.x-.5)*.47+.095*sin(uTime*.79);
+  float stripe=abs(tilt-.19);
+  float soft=exp(-stripe*stripe*72.);
+  float pin=exp(-stripe*stripe*780.);
+  float kicker=exp(-pow(abs(tilt+.39),2.)*155.);
+  float skirt=smoothstep(.32,.48,abs(vUV.x-.5));
+  vec3 metal=mix(vec3(.78,1.,.95),vec3(1.,.88,.54),gold);
+  color+=metal*base*(.12*soft+.09*pin+.145*kicker+.13*skirt*edge);
+  color+=gold*vec3(.13,.077,.022)*((.5+.5*sin(tilt*16.))-.5);
+ }
  if(uKind<.5){
-  // A broad studio reflection crosses the lacquer, modulated by surface normals.
-  float lamp=vUV.x+vUV.y*.23+n.x*.17+.12*sin(uTime*.98)-.68;
-  float lacquer=exp(-lamp*lamp*92.)*.068+exp(-lamp*lamp*540.)*.025;
-  color+=vec3(.87,1.,.98)*lacquer*(.55+.45*diffuse);
   float opening=smoothstep(0.,.17,uTear-vUV.x),edgeDist=max(0.,vUV.y-.119);
   float lip=exp(-edgeDist*76.)*opening,spill=exp(-edgeDist*15.)*opening*uLight;
   // Warm emission grazes the lip; the diffuse reflection falls off down the printed foil.
@@ -253,7 +272,7 @@ function pkTitleLines(c,value,width,maxLines){
 }
 
 function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:false,depth:true})}catch{return null}if(!gl)return null;
- try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkTexture(gl,canvas.dataset.cardBack),blank=pkTexture(gl);let scale=1,w=1,h=1,offset=[0,0],alive=true;const lightBack=createSealLightLayer(),lightFront=createSealLightLayer(true),lightLayers=[lightBack,lightFront];
+ try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),foil=pkGrid(gl,96,52),crimp=pkGrid(gl,132,8),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkTexture(gl,canvas.dataset.cardBack),blank=pkTexture(gl);let scale=1,w=1,h=1,offset=[0,0],alive=true;const lightBack=createSealLightLayer(),lightFront=createSealLightLayer(true),lightLayers=[lightBack,lightFront];
  const locations=new Map(),uni=(p,n)=>{let x=locations.get(p);if(!x){x=new Map();locations.set(p,x)}if(!x.has(n))x.set(n,gl.getUniformLocation(p,n));return x.get(n)},attr=(p,n)=>gl.getAttribLocation(p,n),u1=(p,n,v)=>gl.uniform1f(uni(p,n),v),u2=(p,n,v)=>gl.uniform2f(uni(p,n),...v),u3=(p,n,v)=>gl.uniform3f(uni(p,n),...v);
  function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1,Math.sqrt(1420000/Math.max(1,r.width*r.height))),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}for(const layer of lightLayers){layer.resize(nw,nh);layer.canvas.classList.toggle('pack-light-deal',canvas.classList.contains('pack-card-webgl'))}if(canvas.parentNode){if(lightBack.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightBack.canvas,canvas);if(lightFront.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightFront.canvas,canvas.nextSibling)}w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
  function view(s,off){scale=s;offset=off}
@@ -262,12 +281,12 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
  function sealLight(o,pass=0){lightLayers[pass]?.paint(o.light,o,scale,offset,w,h)}
  function pouch(o){
   const fading=o.opacity<1;if(fading){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
-  draw(0,-1,packet,o);draw(0,1,packet,o);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o);draw(1,1,packet,o)}
+  draw(0,-1,packet,o,foil);draw(0,1,packet,o,foil);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o,crimp);draw(1,1,packet,o,crimp)}
   if(fading)gl.disable(gl.BLEND);
  }
  function card(o){draw(4,-1,back,o);draw(5,1,blank,o,edge)}
  function lights(data){if(!data.length)return;gl.useProgram(points);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const a=attr(points,'aPos'),b=attr(points,'aData');gl.enableVertexAttribArray(a);gl.enableVertexAttribArray(b);gl.vertexAttribPointer(a,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(b,4,gl.FLOAT,false,28,12);u2(points,'uViewport',[w,h]);u2(points,'uOffset',offset);u1(points,'uScale',scale);gl.drawArrays(gl.POINTS,0,data.length/7);gl.disableVertexAttribArray(b);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
- function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);for(const layer of lightLayers)layer.dispose();}
+ function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,foil.vb,foil.ib,crimp.vb,crimp.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);for(const layer of lightLayers)layer.dispose();}
  canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,sealLight,dispose,gl,packet,back};
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
