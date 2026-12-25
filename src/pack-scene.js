@@ -114,6 +114,10 @@ void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=textu
  if(uKind>4.5)color=vec3(.70,.65,.52);
  color=color*(.69+.36*diffuse)+vec3(1.,.87,.62)*spec*.30+vec3(.32,.9,.76)*edge*.34+max(0.,dot(n,rim))*.13;
  if(uKind<.5){
+  // A broad studio reflection crosses the lacquer, modulated by surface normals.
+  float lamp=vUV.x+vUV.y*.23+n.x*.17+.12*sin(uTime*.98)-.68;
+  float lacquer=exp(-lamp*lamp*92.)*.068+exp(-lamp*lamp*540.)*.025;
+  color+=vec3(.87,1.,.98)*lacquer*(.55+.45*diffuse);
   float opening=smoothstep(0.,.17,uTear-vUV.x),edgeDist=max(0.,vUV.y-.119);
   float lip=exp(-edgeDist*76.)*opening,spill=exp(-edgeDist*15.)*opening*uLight;
   // Warm emission grazes the lip; the diffuse reflection falls off down the printed foil.
@@ -209,7 +213,7 @@ function createSealLightLayer(front=false){
   const ymin=Math.max(-bottom,Math.min(...corners.map(c=>c.y))),ymax=Math.min(top,Math.max(...corners.map(c=>c.y)));
   if(xmax<=xmin||ymax<=ymin)return;
   const dx=xmax-xmin,dy=ymax-ymin;
-  const tw=Math.max(16,Math.min(256,Math.ceil(dx*(front?40:36)/8)*8)),th=Math.max(16,Math.min(front?196:160,Math.ceil(dy*(front?132:40)/8)*8));
+  const tw=Math.max(16,Math.min(160,Math.ceil(dx*(front?30:24)/8)*8)),th=Math.max(16,Math.min(front?144:108,Math.ceil(dy*(front?96:27)/8)*8));
   if(!frame||frame.width!==tw||frame.height!==th){tile.width=tw;tile.height=th;frame=tc.createImageData(tw,th)}
   const data=frame.data,stepX=dx/tw,stepY=dy/th;
   for(let j=0;j<th;j++){
@@ -232,7 +236,7 @@ function pkProgram(gl,vs,fs){const shader=(type,src)=>{const s=gl.createShader(t
 function pkGrid(gl,n,m){const v=[],idx=[];for(let j=0;j<=m;j++)for(let i=0;i<=n;i++)v.push(i/n,j/m);
  for(let j=0;j<m;j++)for(let i=0;i<n;i++){const a=j*(n+1)+i,b=a+1,c=a+n+1,d=c+1;idx.push(a,c,b,b,c,d)}
  const vb=gl.createBuffer(),ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);return {vb,ib,n:idx.length}}
-function pkTexture(gl,src){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([42,108,85,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const result={t,upload:null,ready:!src};const upload=im=>{gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);result.ready=true};result.upload=upload;if(src){const im=new Image();im.onload=()=>{if(!gl.isContextLost())upload(im)};im.src=src}return result}
+function pkTexture(gl,src){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([42,108,85,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);const result={t,upload:null,ready:!src};const upload=im=>{gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);result.ready=true};result.upload=upload;if(src){const im=new Image();im.onload=()=>{if(!gl.isContextLost()&&gl.isTexture(t))upload(im)};im.src=src}return result}
 // The same title survives the WebGL-to-DOM handoff; never stretch a long line to fit.
 function pkTitleLines(c,value,width,maxLines){
  const lines=[];let line='';
@@ -247,34 +251,11 @@ function pkTitleLines(c,value,width,maxLines){
  if(lines.length>maxLines){lines.length=maxLines;let last=lines[maxLines-1];while(last&&c.measureText(last+'…').width>width)last=Array.from(last).slice(0,-1).join('');lines[maxLines-1]=last+'…'}
  return lines;
 }
-function pkCardTexture(gl,card,i){
- const cn=document.createElement('canvas');cn.width=512;cn.height=717;
- const c=cn.getContext('2d'),tex=pkTexture(gl),name=card.querySelector('.pack-card-copy strong, .pack-name-title')?.textContent||'食谱',cat=card.querySelector('.pack-card-category')?.textContent||'食谱',image=card.querySelector('.pack-card-image img'),colors=['#19362f','#373047','#493728','#483034','#263e49'],base=colors[i%5];
- const paper=!image&&card.dataset.nameArt?new Image():null;
- function paint(im,material){
-  c.fillStyle=base;c.fillRect(0,0,512,717);
-  if(im?.naturalWidth){const s=Math.max(512/im.naturalWidth,610/im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s;c.drawImage(im,(512-w)/2,(610-h)/2,w,h)}
-  if(!image&&material?.naturalWidth){const s=Math.max(512/material.naturalWidth,717/material.naturalHeight),w=material.naturalWidth*s,h=material.naturalHeight*s;c.drawImage(material,(512-w)/2,717-h,w,h);c.globalCompositeOperation='multiply';c.fillStyle=base;c.fillRect(0,0,512,717);c.globalCompositeOperation='source-over';c.globalAlpha=.65;c.fillRect(0,0,512,717);c.globalAlpha=1}
-  const g=c.createLinearGradient(0,300,0,717);g.addColorStop(0,'transparent');g.addColorStop(.64,base);g.addColorStop(1,'#101a18');c.fillStyle=g;c.fillRect(0,300,512,417);
-  c.strokeStyle='#cdbd96';c.lineWidth=2.5;c.strokeRect(4,4,504,709);c.fillStyle='#14231dcc';c.fillRect(20,20,124,48);c.fillStyle='#fff8e7';c.font='700 23px sans-serif';c.fillText(cat,31,52,100);c.textAlign='right';c.fillText(String(i+1).padStart(2,'0'),480,52);c.textAlign='left';
-  if(!image){
-   c.textAlign='center';
-   const fs=name.length>22?34:43;c.font='800 '+fs+'px sans-serif';c.fillStyle='#fff9eb';
-   const lines=pkTitleLines(c,name,424,4),lh=fs*1.22,start=333-(lines.length-1)*lh/2;lines.forEach((line,j)=>c.fillText(line,256,start+j*lh));
-   c.textAlign='left';
-  }else{
-   const fs=name.length>20?31:38;c.font='800 '+fs+'px sans-serif';const lines=pkTitleLines(c,name,464,3),lh=fs*1.12,start=625-(lines.length-1)*lh;
-   c.fillStyle='#fff9eb';c.font='800 '+fs+'px sans-serif';lines.forEach((line,j)=>c.fillText(line,24,start+j*lh));
-  }
-  c.strokeStyle='#fff3d144';c.lineWidth=2;c.beginPath();c.moveTo(24,652);c.lineTo(488,652);c.stroke();c.fillStyle='#fff9eb';c.font='600 23px sans-serif';c.fillText('查看配方',24,688);tex.upload(cn)
- }
- paint(image?.complete?image:null,null);if(image&&!image.complete)image.addEventListener('load',()=>{if(!gl.isContextLost())paint(image,null)},{once:true});if(paper){paper.addEventListener('load',()=>{if(!gl.isContextLost())paint(null,paper)},{once:true});paper.src=card.dataset.nameArt;if(paper.complete&&paper.naturalWidth)paint(null,paper)}return tex;
-}
-function pkBackTexture(gl){const cn=document.createElement('canvas');cn.width=256;cn.height=358;const c=cn.getContext('2d'),g=c.createLinearGradient(0,0,256,358);g.addColorStop(0,'#739b83');g.addColorStop(.45,'#173e32');g.addColorStop(1,'#305f4c');c.fillStyle=g;c.fillRect(0,0,256,358);c.strokeStyle='#e6d49a';c.lineWidth=2;c.strokeRect(12,12,232,334);c.beginPath();c.arc(128,179,70,0,Math.PI*2);c.stroke();c.fillStyle='#e6d49a';c.textAlign='center';c.font='bold 68px serif';c.fillText('✦',128,202);c.font='bold 11px sans-serif';c.fillText('YUNXIANGPU · RECIPE CLUB',128,36);c.fillText('THE DAILY DRAW',128,333);const tex=pkTexture(gl);tex.upload(cn);return tex}
+
 function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true,preserveDrawingBuffer:false,depth:true})}catch{return null}if(!gl)return null;
- try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkBackTexture(gl),blank=pkTexture(gl),cardTextures=[];let scale=1,w=1,h=1,offset=[0,0],alive=true;const lightBack=createSealLightLayer(),lightFront=createSealLightLayer(true),lightLayers=[lightBack,lightFront];
+ try{const mesh=pkProgram(gl,pkVtx,pkFrag),points=pkProgram(gl,pkPointV,pkPointF),grid=pkGrid(gl,48,32),edge=pkGrid(gl,64,1),pb=gl.createBuffer(),packet=pkTexture(gl,source),back=pkTexture(gl,canvas.dataset.cardBack),blank=pkTexture(gl);let scale=1,w=1,h=1,offset=[0,0],alive=true;const lightBack=createSealLightLayer(),lightFront=createSealLightLayer(true),lightLayers=[lightBack,lightFront];
  const locations=new Map(),uni=(p,n)=>{let x=locations.get(p);if(!x){x=new Map();locations.set(p,x)}if(!x.has(n))x.set(n,gl.getUniformLocation(p,n));return x.get(n)},attr=(p,n)=>gl.getAttribLocation(p,n),u1=(p,n,v)=>gl.uniform1f(uni(p,n),v),u2=(p,n,v)=>gl.uniform2f(uni(p,n),...v),u3=(p,n,v)=>gl.uniform3f(uni(p,n),...v);
- function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}for(const layer of lightLayers){layer.resize(nw,nh);layer.canvas.classList.toggle('pack-light-deal',canvas.classList.contains('pack-card-webgl'))}if(canvas.parentNode){if(lightBack.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightBack.canvas,canvas);if(lightFront.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightFront.canvas,canvas.nextSibling)}w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
+ function resize(){const r=canvas.getBoundingClientRect(),d=Math.min(2,window.devicePixelRatio||1,Math.sqrt(1420000/Math.max(1,r.width*r.height))),nw=Math.max(1,Math.round(r.width*d)),nh=Math.max(1,Math.round(r.height*d));if(canvas.width!==nw||canvas.height!==nh){canvas.width=nw;canvas.height=nh}for(const layer of lightLayers){layer.resize(nw,nh);layer.canvas.classList.toggle('pack-light-deal',canvas.classList.contains('pack-card-webgl'))}if(canvas.parentNode){if(lightBack.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightBack.canvas,canvas);if(lightFront.canvas.parentNode!==canvas.parentNode)canvas.parentNode.insertBefore(lightFront.canvas,canvas.nextSibling)}w=nw;h=nh;gl.viewport(0,0,w,h);return {r,d,w,h}}
  function view(s,off){scale=s;offset=off}
  function begin(s,off){view(s,off);for(const layer of lightLayers)layer.clear();gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);}
  function draw(kind,side,tex,o,geometry=grid){if(o.opacity===0)return;gl.useProgram(mesh);gl.bindBuffer(gl.ARRAY_BUFFER,geometry.vb);const a=attr(mesh,'aUV');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geometry.ib);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex.t);gl.uniform1i(uni(mesh,'uMap'),0);u2(mesh,'uViewport',[w,h]);u2(mesh,'uOffset',offset);u2(mesh,'uRotate',o.rot||[0,0]);u3(mesh,'uMove',o.move||[0,0,0]);for(const [k,v] of Object.entries({uScale:scale,uRoll:o.roll||0,uTear:o.tear||0,uExit:o.exit||0,uSide:side,uKind:kind,uTime:o.time||0,uCardAspect:5/7,uCardThickness:PACK_CARD_THICKNESS,uHasMap:1,uFlash:o.flash||0,uLight:o.light?.power||0,uOpacity:o.opacity??1}))u1(mesh,k,v);gl.drawElements(gl.TRIANGLES,geometry.n,gl.UNSIGNED_SHORT,0)}
@@ -284,10 +265,10 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
   draw(0,-1,packet,o);draw(0,1,packet,o);draw(2,1,blank,o);if((o.exit||0)<.94){draw(1,-1,packet,o);draw(1,1,packet,o)}
   if(fading)gl.disable(gl.BLEND);
  }
- function card(i,o){draw(4,-1,back,o);draw(3,1,cardTextures[i]||blank,o);draw(5,1,blank,o,edge)}
+ function card(o){draw(4,-1,back,o);draw(5,1,blank,o,edge)}
  function lights(data){if(!data.length)return;gl.useProgram(points);gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.ONE,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);gl.disable(gl.DEPTH_TEST);gl.bindBuffer(gl.ARRAY_BUFFER,pb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);const a=attr(points,'aPos'),b=attr(points,'aData');gl.enableVertexAttribArray(a);gl.enableVertexAttribArray(b);gl.vertexAttribPointer(a,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(b,4,gl.FLOAT,false,28,12);u2(points,'uViewport',[w,h]);u2(points,'uOffset',offset);u1(points,'uScale',scale);gl.drawArrays(gl.POINTS,0,data.length/7);gl.disableVertexAttribArray(b);gl.depthMask(true);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)}
- function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank,...cardTextures])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);for(const layer of lightLayers)layer.dispose();}
- canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,sealLight,dispose,cardTextures,gl,packet};
+ function dispose(){if(!alive)return;alive=false;for(const t of [packet,back,blank])gl.deleteTexture(t.t);for(const b of [grid.vb,grid.ib,edge.vb,edge.ib,pb])gl.deleteBuffer(b);gl.deleteProgram(mesh);gl.deleteProgram(points);for(const layer of lightLayers)layer.dispose();}
+ canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,sealLight,dispose,gl,packet,back};
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
 // Champagne highlights and a cool jade reflected haze; no opaque white cone or screen-wide flare.
@@ -313,12 +294,7 @@ function pkSealFX(p,t,flash=0,mouthY=0,time=0,visibility=1){
  }
  return {ambient,spark};
 }
-function pkCardFX(t,x,y){
- const out=[],a=Math.sin(t*Math.PI),add=(x,y,z,size,alpha,stretch,hue)=>{if(alpha>.005)out.push(x,y,z,size,alpha,stretch,hue)};
- add(x,y,-.8,3.2,a*.18,1.15,.85);add(x,y+.12,-.6,2.2,a*.10,1.5,.1);
- for(let i=0;i<15;i++){const angle=i*2.39996,r=.55+(i%6)*.18;add(x+Math.cos(angle)*r*(.5+t),y+Math.sin(angle)*r*(.6+t),-.9-(i%3)*.15,.018+(i%3)*.01,a*(.12+(i%3)*.06),1,i%4===0?.8:.1);}
- return out;
-}
+
 // Transfer the actual canvas, textures and final pouch pose across the dialog's layout update.
 // The draw camera maps both objects through viewport coordinates. No cleared frame or second WebGL startup.
 const pkMix=(a,b,t)=>a+(b-a)*t;
@@ -329,16 +305,90 @@ export function packFirstFlight(t,origin,target){
  const lift=Math.min(origin.scale*1.74,Math.max(origin.scale*.48,origin.mouthY-(target.y-target.width*.7)+target.width*.06));
  return {x:pkMix(origin.x,target.x,travel),y:pkMix(startY-lift*rise,target.y,travel),width:pkMix(startWidth,target.width,travel),z:pkMix(-.72,0,pkEase((t-.44)/.56)),turn:Math.PI*(1-pkEase((t-.24)/.76)),drop,fade};
 }
+// A 2D canvas can still project the curled foil and both optical layers when
+// WebGL creation is unavailable. Repaint only during gestures and release.
+function mountFoilCanvas(root,unit,img){
+ const stage=root.querySelector('.pack-sealed')
+ if(!stage||!img||!document.createElement)return null
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+ if(!ctx)return null
+ const back=createSealLightLayer(),front=createSealLightLayer(true)
+ canvas.className='aq-curl';canvas.setAttribute('aria-hidden','true')
+ stage.append(back.canvas,canvas,front.canvas)
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
+ let last=0,opening=false
+ function draw(progress,depart=0){
+  last=progress
+  if(!unit.isConnected)return
+  if(!progress&&!depart){
+    back.clear();front.clear();ctx.clearRect(0,0,canvas.width,canvas.height)
+    unit.classList.remove('aq-cut');return
+  }
+  const r=stage.getBoundingClientRect(),b=unit.getBoundingClientRect(),d=Math.min(1.6,devicePixelRatio||1)
+  const w=Math.ceil(r.width*d),h=Math.ceil(r.height*d),width=b.width*d,height=b.height*d
+  if(!w||!h||!width)return
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;back.resize(w,h);front.resize(w,h)}
+  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h)
+  const x0=(b.left-r.left)*d,y0=(b.top-r.top)*d+PK_SEAL*height,s=width/PK_W
+  const pose={rot:[0,0],move:[0,0,-.12],time:0},light=packSealLight(progress,1-pkEase((depart-.58)/.42))
+  const offset=[x0+(width-w)/2,h/2-y0-1.218*s]
+  for(const layer of [back,front]){layer.clear();layer.paint(light,pose,s,offset,w,h)}
+  if(!img.naturalWidth)return
+  unit.classList.add('aq-cut')
+  const ih=img.naturalHeight*PK_SEAL,iw=img.naturalWidth,n=134
+  const project=u=>{
+    const {x,y,z,angle}=packSealPose(u,progress)
+    const depth=1/(1-z/8),move=pkEase(depart)
+    return [x0+(.5*width+x*s*depth)+move*.84*width, y0-(y*depth+.36*move)*s, angle]
+  }
+  // Draw from the fixed end to the tip. Each cross-section has its own depth
+  // and tangent, so the silver underside becomes visible as the paper folds.
+  ctx.save()
+  ctx.globalAlpha=1-pkEase((depart-.4)/.56)
+  let a=project(progress)
+  for(let j=n-1;j>=0;j--){
+   const u=j/n*progress,bp=project(u)
+   const dx=a[0]-bp[0],dy=a[1]-bp[1],len=Math.hypot(dx,dy)
+   if(len>.001){
+    const nx=dx/len,ny=dy/len,angle=bp[2],bend=Math.sin(angle)
+    ctx.setTransform(nx,ny,-ny,nx,bp[0],bp[1])
+    const ht=height*PK_SEAL*(1-.25*bend)
+    ctx.drawImage(img,u*iw,0,iw*progress/n,ih,-.6,-ht,len+1.2,ht+.7)
+    if(bend>.03){ctx.fillStyle='rgba(108,68,12,'+(.21*bend*bend)+')';ctx.fillRect(-.4,-ht,len+.7,ht)}
+    if(angle>1.5){ctx.fillStyle='rgba(255,239,184,'+(.27*(angle-1.5))+')';ctx.fillRect(-.4,-ht,len+.8,ht)}
+   }
+   a=bp
+  }
+  ctx.restore()
+ }
+ img.addEventListener('load',()=>{if(last&&!opening)draw(last)},{once:true})
+ return {
+  orient(){},setTearing(){},progress(value){if(!opening)draw(value)},
+  open(done){
+   if(reduced){done();return}
+   opening=true;const start=performance.now()
+   const frame=now=>{
+    if(!unit.isConnected)return
+    const t=pkClamp((now-start)/265)
+    draw(1,t)
+    if(t<1)requestAnimationFrame(frame);else done()
+   }
+   requestAnimationFrame(frame)
+  }
+ }
+}
+
 export function mountPackScene(root,unit){
  const canvas=root.querySelector('.pack-sealed-webgl'),img=unit.querySelector('.pack-packet-body');if(!canvas?.getContext||!img)return null;
- const engine=pkCreate(canvas,img.src);if(!engine)return null;const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const engine=pkCreate(canvas,img.src);if(!engine){unit.classList.add('is-2d');return mountFoilCanvas(root,unit,img)}const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
  let prog=0,rendered=0,start=performance.now(),opened=0,openFrom=0,raf=0,callback=null,stopped=false,first=true,transferred=false,lastFrame=start,tilt=[0,0],targetTilt=[0,0],held=false,tearing=false,lift=0,lastGuide={};
  const finish=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose()};
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(transferred)return;unit.classList.remove('has-webgl');unit.classList.add('is-2d');canvas.hidden=true;finish();if(callback)callback()},{once:true});
  function frame(now){
   if(!canvas.isConnected){finish();return}
-  const {r,d}=engine.resize(),box=unit.getBoundingClientRect(),t=(now-start)/1000,e=opened?pkClamp((now-opened)/820):0;
-  rendered=reduced?prog:rendered+(prog-rendered)*.30;if(Math.abs(rendered-prog)<.0005)rendered=prog;
+  if(!opened&&!held&&!tearing&&!prog&&Math.abs(tilt[0])+Math.abs(tilt[1])<.001&&!first&&now-lastFrame<(reduced?210:30)){raf=requestAnimationFrame(frame);return}
+  const {r,d}=engine.resize(),box=unit.getBoundingClientRect(),t=(now-start)/1000,e=opened?pkClamp((now-opened)/462):0;
+  rendered=reduced?prog:rendered+(prog-rendered)*(1-Math.exp(-Math.max(0,now-lastFrame)/31));if(Math.abs(rendered-prog)<.0005)rendered=prog;
   const dt=Math.min(.06,Math.max(0,(now-lastFrame)/1000));lastFrame=now;const blend=reduced?1:1-Math.exp(-dt*17);
   tilt=tilt.map((v,i)=>v+(targetTilt[i]-v)*blend);const liftTarget=reduced||held||tearing||opened?0:packIdleLift(t);lift+=(liftTarget-lift)*(reduced?1:1-Math.exp(-dt*9));
   const center={x:box.left+box.width/2,y:box.top+box.height/2},position=[(center.x-r.left-r.width/2)*d,(r.top+r.height/2-center.y)*d],s=box.height/PK_H*(1+.05*Math.sin(e*Math.PI));
@@ -353,8 +403,8 @@ export function mountPackScene(root,unit){
   if(first&&engine.packet.ready){first=false;unit.classList.add('has-webgl');canvas.classList.add('is-ready')}
   canvas.dataset.tear=rendered.toFixed(3);
   // Start the card while the real pouch still exists; the receiving scene continues its motion.
-  if(opened&&e>=.62){
-   if(!engine.packet.ready){finish();callback?.();return}
+  if(opened&&e>=.58){
+   if(!engine.packet.ready||!engine.back.ready){finish();callback?.();return}
    stopped=true;transferred=true;cancelAnimationFrame(raf);
    const handoff={canvas,engine,pose:o,progress:e,origin:{...center,width:s*PK_W,scale:s,mouthY:center.y-(1.22+o.move[1])*s},claimed:false,dispose:()=>engine.dispose()};
    try{callback?.(handoff)}finally{if(!handoff.claimed)handoff.dispose()}
@@ -365,42 +415,41 @@ export function mountPackScene(root,unit){
  raf=requestAnimationFrame(frame);
  return {progress(p){prog=p},orient(pitch,yaw,pressed){if(tearing||opened)return;targetTilt=[pitch,yaw];held=pressed},setTearing(value){tearing=value;if(value){targetTilt=[0,0];held=false}},open(next){if(reduced){finish();next();return}tearing=true;targetTilt=[0,0];held=false;callback=next;openFrom=rendered;prog=1;opened=performance.now()},dispose:finish};
 }
+// Keep the original context alive until the back of the card meets its DOM counterpart.
 export function mountCardScene(root,stage,cards,handoff){
- const placeholder=stage.querySelector('.pack-card-webgl');
- if(!placeholder?.getContext||window.matchMedia('(prefers-reduced-motion: reduce)').matches){handoff?.dispose?.();return null}
- let canvas=placeholder,engine;
- const shared=!!(handoff?.engine&&handoff.canvas);
- if(shared){canvas=handoff.canvas;canvas.className='pack-card-webgl pack-shared-webgl is-ready';placeholder.remove();stage.append(canvas);engine=handoff.engine;handoff.claimed=true;canvas.dataset.continuous='true'}
- else engine=pkCreate(canvas,'');
- if(!engine)return null;
- try{for(let i=0;i<cards.length;i++)engine.cardTextures.push(pkCardTexture(engine.gl,cards[i],i))}catch(e){engine.dispose();canvas.remove();console.warn('Card texture not available; using standard reveal.',e.message);return null}
- let raf=0,stopped=false,activeDone=null;
- const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose();canvas.remove()};
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();const done=activeDone;activeDone=null;stop();done?.()},{once:true});
- return {shared,deal(i,done){
-  if(stopped){done();return}
-  const continuous=shared&&i===0,start=performance.now(),card=cards[i],duration=continuous?900:590;activeDone=done;
-  const tick=now=>{
-   if(stopped)return;if(!canvas.isConnected){stop();return}
-   const {r,d}=engine.resize(),c=card.getBoundingClientRect(),mobile=window.innerWidth<900,t=pkClamp((now-start)/duration),ease=pkEase(t);
-   const off=(x,y)=>[(x-r.left-r.width/2)*d,(r.top+r.height/2-y)*d];
-   if(continuous){
-    const target={x:mobile?r.left+r.width/2:c.left+c.width/2,y:c.top+c.height/2,width:c.width},origin=handoff.origin,flight=packFirstFlight(t,origin,target),drop=flight.drop;
-    const pouchScale=origin.scale*(1-.16*drop)*d,pouchOffset=off(origin.x,origin.y+drop*origin.scale*1.70),o={...handoff.pose,exit:pkMix(handoff.pose.exit,1,pkEase(t/.37)),roll:handoff.pose.roll+drop*.17,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.9};
-    o.lightVisibility=(handoff.pose.lightVisibility??1)*(1-pkEase(t/.43));
-    const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1],o.time,o.lightVisibility);
-    o.light=packSealLight(o.tear,o.lightVisibility);canvas.dataset.lightPower=o.light.power.toFixed(3);
-    engine.begin(pouchScale,pouchOffset);engine.sealLight(o);engine.lights(lighting.ambient);
-    engine.view(flight.width*d/PK_W,off(flight.x,flight.y));engine.card(i,{rot:[-.12*(1-ease),flight.turn],roll:-.09*(1-ease),move:[0,0,flight.z],time:t,opacity:1});
-    engine.view(pouchScale,pouchOffset);engine.pouch(o);engine.sealLight(o,1);if(t<.56)engine.lights(lighting.spark.map((v,j)=>j%7===4?v*(1-pkEase(t/.56)):v));
-   }else{
-    const s=c.width*d/PK_W,endX=(mobile?0:(c.left+c.width/2-r.left-r.width/2))*d/s,endY=(r.top+r.height/2-c.top-c.height/2)*d/s,fly=Math.sin(Math.PI*t),x=endX*ease,y=endY*ease-1.2*(1-ease)+fly*.52;
-    engine.begin(s,[0,0]);engine.lights(pkCardFX(t,x,y));engine.card(i,{rot:[-.25*(1-ease),Math.PI*(1-ease)],roll:-.17*(1-ease),move:[x,y,-2.7*(1-ease)+fly*.65],time:t,opacity:1});
+ if(!handoff?.canvas||!handoff.engine||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+   handoff?.dispose?.();return null
+ }
+ const {canvas,engine,origin}=handoff
+ stage.querySelector('.pack-card-webgl')?.remove()
+ canvas.className='pack-card-webgl pack-shared-webgl is-ready'
+ stage.append(canvas);handoff.claimed=true
+ let raf=0,stopped=false,done=null
+ const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(raf);engine.dispose();canvas.remove()}
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();const callback=done;done=null;stop();callback?.()},{once:true})
+ return {shared:true,dispose:stop,deal(i,arrive){
+   done=arrive
+   const start=performance.now(),card=cards[i]
+   const tick=now=>{
+    if(stopped)return
+    if(!canvas.isConnected){stop();return}
+    const {r,d}=engine.resize(),c=card.getBoundingClientRect(),t=pkClamp((now-start)/515)
+    const off=(x,y)=>[(x-r.left-r.width/2)*d,(r.top+r.height/2-y)*d]
+    const target={x:c.left+c.width/2,y:c.top+c.height/2,width:c.width},flight=packFirstFlight(t,origin,target),drop=flight.drop
+    const pouchScale=origin.scale*(1-.16*drop)*d,pouchOffset=off(origin.x,origin.y+drop*origin.scale*1.86)
+    const o={...handoff.pose,exit:pkMix(handoff.pose.exit,1,pkEase(t/.36)),roll:handoff.pose.roll+drop*.12,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.515}
+    o.lightVisibility=(handoff.pose.lightVisibility??1)*(1-pkEase(t/.54))
+    const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1],o.time,o.lightVisibility)
+    o.light=packSealLight(o.tear,o.lightVisibility)
+    engine.begin(pouchScale,pouchOffset);engine.sealLight(o);engine.lights(lighting.ambient)
+    engine.view(flight.width*d/PK_W,off(flight.x,flight.y))
+    const float=Math.sin(t*Math.PI)
+    engine.card({rot:[-.12*float,Math.PI-.2*float],roll:-.105*float,move:[0,0,flight.z],time:t,opacity:1})
+    engine.view(pouchScale,pouchOffset);engine.pouch(o);engine.sealLight(o,1)
+    if(t<.58)engine.lights(lighting.spark.map((v,j)=>j%7===4?v*(1-pkEase(t/.58)):v))
+    if(t<1)raf=requestAnimationFrame(tick)
+    else{done=null;stop();arrive()}
    }
-   canvas.dataset.deal=String(i+1);canvas.dataset.dealProgress=t.toFixed(3);
-   if(t<1)raf=requestAnimationFrame(tick);else{activeDone=null;engine.begin(c.width*d/PK_W,[0,0]);done()}
-  };
-  // Draw the first continuation frame synchronously, before the browser can paint the new layout.
-  if(continuous)tick(start);else raf=requestAnimationFrame(tick);
- },dispose:stop};
+   tick(start)
+ }}
 }

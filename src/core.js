@@ -79,23 +79,40 @@ const CATALOG_V3_ADDITIONS=[
 ];
 const PRICE_CATALOG_REVISION=3;
 const REFERENCE_PRICE_ADDITIONS=[...CATALOG_V2_ADDITIONS,...CATALOG_V3_ADDITIONS];
+// The index owns positions, never prices. Reuse it when the names are unchanged,
+// including after a user edits an amount or replaces a product at the same position.
+const catalogCache=new WeakMap()
+function priceIndex(prices){
+ const old=catalogCache.get(prices)
+ if(old&&old.keys.length===prices.length&&old.keys.every((name,i)=>name===prices[i].name))return old
+ const keys=[],exact=new Map(),simple=new Map(),aliases=new Map()
+ function unique(map,key,i){if(key)map.set(key,map.has(key)?-1:i)}
+ prices.forEach((p,i)=>{
+  const k=norm(p.name),alias=priceNameKey(p.name)
+  keys.push(p.name);if(!exact.has(k))exact.set(k,i)
+  unique(simple,alias,i);unique(aliases,PRICE_ALIAS_KEYS.get(alias),i)
+ })
+ const index={keys,exact,simple,aliases}
+ catalogCache.set(prices,index)
+ return index
+}
+
 export function lookupPrice(name,prices,recipe){
   const key=norm(name);if(!key)return null;
-  const exact=prices.find(p=>norm(p.name)===key);if(exact)return exact;
+  const idx=priceIndex(prices),exact=idx.exact.get(key);if(exact!=null)return prices[exact];
   const canonicalKey=priceNameKey(name);
-  const candidates=prices.filter(p=>priceNameKey(p.name)===canonicalKey);
-  if(candidates.length===1)return candidates[0];
-  if(key==='面糊'){
+  const first=idx.simple.get(canonicalKey);if(first>=0)return prices[first];
+if(key==='面糊'){
     const base=SEEDS.find(r=>r.name==='面糊');
     if(base){const c=recipeCosts(base,prices),grams=base.ingredients.reduce((sum,i)=>sum+(unitName(i.unit)==='克(g)'?(qty(i.amount)||0):0),0);
       if(c.complete&&grams>0)return {name:'面糊（配方成本估算）',group:'半成品',kind:'weight',unit:'千克(kg)',unitPrice:c.total/grams*1000,yuanPerKg:c.total/grams*1000,source:'按精选库「面糊」配方原料总重及当前采购价换算，未计加工损耗'};
     }
   }
   const target=key==='预拌粉'&&/麻薯/.test(recipe?.name||'')?'麻薯预拌粉':PRICE_ALIAS_KEYS.get(canonicalKey)||null;
-  if(target){const canonical=prices.find(p=>norm(p.name)===norm(target));if(canonical)return canonical}
+  if(target){const pos=idx.exact.get(norm(target));if(pos!=null)return prices[pos]}
   // A uniquely identified synonym in a user's own catalog is also valid.
-  const canonical=norm(target||canonicalKey),synonyms=prices.filter(p=>PRICE_ALIAS_KEYS.get(priceNameKey(p.name))===canonical);
-  return synonyms.length===1?synonyms[0]:null;
+  const found=idx.aliases.get(norm(target||canonicalKey));
+  return found>=0?prices[found]:null;
 }
 export function itemUnitPrice(item,price){
   const override=qty(item.override);
