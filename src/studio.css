@@ -361,7 +361,7 @@ button:disabled{cursor:default}
 #overlay .pack-dialog .dialog-top{background:none;box-shadow:none}
 #overlay .pack-dialog .dialog-heading h2{color:#fff}
 #overlay .pack-dialog .dialog-close{color:#fff;background:#ffffff21;border:1px solid #ffffff36}
-#overlay .pack-dialog .pack-stage{background-color:#031cb6;background-size:cover;background-position:50% 53%;--aq-size:min(61cqw,30.4cqh,300px)}
+#overlay .pack-dialog .pack-stage{--stage-image:var(--pack-stage-art-mobile,var(--pack-stage-art));background-color:#031cb6;background-size:cover;background-position:50% 53%;--aq-size:min(61cqw,30.4cqh,300px)}
 #overlay .pack-dialog .pack-stage-intro h3{color:white;text-shadow:0 3px 15px #08157840;font-size:clamp(24px,3.7dvh,38px);font-weight:790;letter-spacing:-.03em}
 #overlay .pack-dialog .pack-stage-intro p{color:#dcecff;font-weight:560;letter-spacing:0}
 #overlay .pack-dialog .pack-sealed:after{background:radial-gradient(ellipse,#00147c87,transparent 69%)}
@@ -376,7 +376,13 @@ button:disabled{cursor:default}
 #overlay .pack-dialog .pack-card-front .pack-card-num{background:#103fe8;color:white;border:1px solid #ffffff8f;font-weight:750}
 #overlay .pack-dialog .pack-card-front .pack-card-footer svg{background:var(--blue);color:white}
 #overlay .pack-dialog .pack-draw-btn{background:linear-gradient(#ffe778,#ffcf3c);color:#34250b;box-shadow:0 6px 14px #0826773d,inset 0 1px 2px #fff9}
-@container (min-aspect-ratio: 4/5){#overlay .pack-dialog .pack-stage{background-size:100% 146%}}
+/* Fit the quiet part of the sky to the title in both the sealed and drawn views. */
+@container (min-aspect-ratio: 9/16){
+ #overlay .pack-dialog .pack-stage{background-size:100% 108%;background-position:50% 0}
+}
+@container (min-aspect-ratio: 9/10){
+ #overlay .pack-dialog .pack-stage{--stage-image:var(--pack-stage-art);background-size:max(100%,120cqh) max(100%,53cqw);background-position:center}
+}
 @media(max-height:550px){
  #overlay .pack-dialog .pack-stage-intro h3{font-size:19px}
  #overlay .pack-dialog .pack-stage-intro p{display:none}
@@ -435,7 +441,6 @@ button:disabled{cursor:default}
  .page-home .start .salute .scene{right:4%}
  #overlay .pack-dialog .pack-stage-intro{top:15.6%}
  #overlay .pack-dialog .pack-sealed .pack-tear-hint{top:84%}
- #overlay .pack-dialog .pack-stage{background-position:50% 45%}
 }
 @media(max-width:349px){
  #overlay .aq-cook .aq-clock-main .yx-art{width:35px}

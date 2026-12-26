@@ -342,4 +342,5 @@ test('新版纸包和卡背使用本地资源，旧场景不进入离线包',()=
  press(h,'pack-open')
  assert.ok(h.run("packDialog().includes(asset('brand/orbit-back'))"))
  assert.ok(h.run("packDialog().includes(asset('brand/orbit'))"))
+ assert.ok(h.run("packDialog().includes(asset('brand/orbit-wide'))"))
 })

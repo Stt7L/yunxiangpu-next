@@ -105,9 +105,13 @@ test('新版入口、离线缓存与九枚实际贴图配套',()=>{
  assert.ok(core.includes('./src/gestures.js?v=37'))
  assert.ok(core.includes('./src/kitchen.js?v=37'))
  assert.ok(core.includes('./src/pearl.css?v=37'))
- for(const name of ['foil-azure','orbit','orbit-back','atelier',...Array.from({length:6},(_,i)=>'cloud-'+i),...Array.from({length:9},(_,i)=>'utensil-'+i)])
+ for(const name of ['foil-azure','orbit','orbit-wide','orbit-back','atelier',...Array.from({length:6},(_,i)=>'cloud-'+i),...Array.from({length:9},(_,i)=>'utensil-'+i)])
    assert.ok(core.includes('./public/brand/'+name+'.webp'),name)
- assert.ok(core.includes('./src/studio.css?v=37'))
+ for(const entry of ['studio.css','app.js','assets.js']){
+   const url='./src/'+entry+'?v=37.1'
+   assert.ok(core.includes(url))
+   assert.ok(entry==='assets.js'?read('src/app.js').includes('./assets.js?v=37.1'):read('index.html').includes(url))
+ }
  for(let i=0;i<9;i++)assert.ok(core.includes('./public/brand/honor-'+i+'.webp'))
  assert.match(read('index.html'),/maximum-scale=1, user-scalable=no/)
  assert.doesNotMatch(read('dist/云享谱-Next-浏览器预览.html'),/<link rel="stylesheet"/)
