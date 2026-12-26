@@ -116,15 +116,15 @@ void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=textu
  vec3 n=normalize(vNormal),eye=normalize(vec3(0.,0.,8.)-vPos);
  vec3 key=normalize(vec3(-3.,4.,5.)-vPos),rim=normalize(vec3(3.,1.,-3.)-vPos);
  float diffuse=max(dot(n,key),0.),spec=pow(max(dot(n,normalize(key+eye)),0.),28.),edge=pow(max(0.,1.-abs(dot(n,eye))),3.);
- vec3 color=tex.rgb;if(uKind<1.5&&uSide<0.)color=uKind>.5?mix(vec3(.57,.54,.46),tex.rgb,.42):mix(vec3(.07,.35,.28),tex.rgb,.28);
- if(uKind>2.5&&uKind<4.5&&uHasMap<.5)color=vec3(.08,.28,.22);
+ vec3 color=tex.rgb;if(uKind<1.5&&uSide<0.)color=uKind>.5?mix(vec3(.57,.54,.46),tex.rgb,.42):mix(vec3(.04,.19,.75),tex.rgb,.28);
+ if(uKind>2.5&&uKind<4.5&&uHasMap<.5)color=vec3(.04,.16,.85);
  if(uKind>4.5)color=vec3(.70,.65,.52);
- color=color*(.77+.25*diffuse)+vec3(1.,.91,.69)*spec*.115+vec3(.4,.83,.72)*edge*.24+max(0.,dot(n,rim))*.12;
+ color=color*(.77+.25*diffuse)+vec3(1.,.91,.69)*spec*.115+vec3(.34,.69,1.)*edge*.24+max(0.,dot(n,rim))*.12;
  if(uKind<1.5){
-  // Selective metallization in the gold artwork and glossy varnish on green ink.
+  // Selective metallization in the gold artwork and glossy varnish on cobalt ink.
   float gold=smoothstep(.046,.235,tex.r-tex.b)*smoothstep(.46,.81,tex.r);
-  float green=smoothstep(.04,.24,tex.g-tex.r);
-  float base=.33+.35*green+.56*gold;
+  float blue=smoothstep(.10,.55,tex.b-tex.r);
+  float base=.33+.42*blue+.56*gold;
   vec3 ray=reflect(-eye,n);
   float tilt=ray.x*.47+ray.y*.18+(vUV.x-.5)*.47+.095*sin(uTime*.79);
   float stripe=abs(tilt-.19);
@@ -132,7 +132,7 @@ void main(){vec2 uv=uKind>3.5&&uKind<4.5?vec2(1.-vUV.x,vUV.y):vUV;vec4 tex=textu
   float pin=exp(-stripe*stripe*780.);
   float kicker=exp(-pow(abs(tilt+.39),2.)*155.);
   float skirt=smoothstep(.32,.48,abs(vUV.x-.5));
-  vec3 metal=mix(vec3(.78,1.,.95),vec3(1.,.88,.54),gold);
+  vec3 metal=mix(vec3(.57,.91,1.),vec3(1.,.88,.54),gold);
   color+=metal*base*(.12*soft+.09*pin+.145*kicker+.13*skirt*edge);
   color+=gold*vec3(.13,.077,.022)*((.5+.5*sin(tilt*16.))-.5);
  }
@@ -290,7 +290,7 @@ function pkCreate(canvas,source){let gl;try{gl=canvas.getContext('webgl',{alpha:
  canvas.dataset.renderer='webgl';return {resize,view,begin,pouch,card,lights,sealLight,dispose,gl,packet,back};
  }catch(e){console.warn('Pack 3D unavailable; using accessible 2D fallback.',e.message);return null}}
 // Split atmospheric illumination (behind the pouch/card) from small foreground seam sparks.
-// Champagne highlights and a cool jade reflected haze; no opaque white cone or screen-wide flare.
+// Champagne highlights and a cool blue reflected haze; no opaque white cone or screen-wide flare.
 function pkSealFX(p,t,flash=0,mouthY=0,time=0,visibility=1){
  const ambient=[],spark=[],add=(list,x,y,z,size,a,stretch,hue=0)=>{if(a>.005)list.push(x,y+mouthY,z,size,a,stretch,hue)};
  const open=pkClamp(p),lip=1.22;

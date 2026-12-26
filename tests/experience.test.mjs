@@ -310,3 +310,36 @@ test('展柜按徽章筛选，重温时保留相同的类别',()=>{
  assert.equal(h.run('overlay.slot'),5)
  assert.match(h.el('#overlay').innerHTML,/冰拿铁/)
 })
+
+test('每个 Dock 状态均保持同一组矢量图标且只有当前页选中',()=>{
+ const h=harness()
+ for(const key of ['home','recipes','discover','me']){
+   h.run("openPage('"+key+"')")
+   const nav=h.run('navHTML(false)')
+   assert.equal((nav.match(/<svg /g)||[]).length,4)
+   assert.doesNotMatch(nav,/<img|yx-tab-art/)
+   assert.equal((nav.match(/aria-current="page"/g)||[]).length,1)
+   assert.ok(nav.includes('data-page="'+key+'" aria-current="page"'))
+ }
+})
+test('首页续做与草稿位于同一内容列，切换会员状态不重复登录入口',()=>{
+ const h=harness()
+ const app=h.el('#app')
+ assert.ok(app.innerHTML.indexOf('class="start-stack"')<app.innerHTML.indexOf('class="shortcuts"'))
+ press(h,'go-recipes')
+ h.run("openPage('me')")
+ assert.equal((app.innerHTML.match(/data-action="auth-open"/g)||[]).length,1)
+ h.run("activeUser={id:'qa',email:'qa@example.invalid'};openPage('me')")
+ assert.doesNotMatch(app.innerHTML,/data-action="auth-open"/)
+ assert.match(app.innerHTML,/data-action="account-menu"/)
+})
+test('新版纸包和卡背使用本地资源，旧场景不进入离线包',()=>{
+ const h=harness()
+ const keys=JSON.parse(h.run('JSON.stringify(Object.keys(ASSETS))'))
+ for(const name of ['foil-azure','orbit-back','orbit','atelier'])assert.ok(keys.includes('brand/'+name))
+ for(const name of ['foil-jade','cloud-stage','cloud-studio','recipe-pack','recipe-paper','yunzai-card','kitchen-tools'])assert.ok(!keys.includes('brand/'+name))
+ assert.ok(h.run("packPacket().includes(asset('brand/foil-azure'))"))
+ press(h,'pack-open')
+ assert.ok(h.run("packDialog().includes(asset('brand/orbit-back'))"))
+ assert.ok(h.run("packDialog().includes(asset('brand/orbit'))"))
+})

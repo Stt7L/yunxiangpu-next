@@ -1,12 +1,12 @@
-import { kitchenFlavor,tasteSummary,collectionNames,earnedSeal,clockLimit,clockSeconds,clockText,stepClocks } from './kitchen.js?v=36';
-import { bindGlassDock,bindTastePull,guardTouchZoom } from './gestures.js?v=36';
-import { ASSETS } from './assets.js?v=36';
+import { kitchenFlavor,tasteSummary,collectionNames,earnedSeal,clockLimit,clockSeconds,clockText,stepClocks } from './kitchen.js?v=37';
+import { bindGlassDock,bindTastePull,guardTouchZoom } from './gestures.js?v=37';
+import { ASSETS } from './assets.js?v=37';
 import { ICON_PATHS, INGREDIENT_ICON_PATHS } from './icons.js?v=19';
 import { motionAllowed, playMotion, cancelMotion, spring, revealIn, stopReveal, prepareImages, numberSnapshot, animateNumbers, animateValue } from './motion.js';
-import { CloudWorkspace, createCloudClient, supabaseTransport, chooseSessionPersistence, sessionPersistence, sharedTransport, mergeSharedCatalog } from './cloud.js?v=36';
-import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=36';
+import { CloudWorkspace, createCloudClient, supabaseTransport, chooseSessionPersistence, sessionPersistence, sharedTransport, mergeSharedCatalog } from './cloud.js?v=37';
+import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=37';
 import { NEXT_SITE_URL, SUPABASE_URL } from './cloud-config.js';
-import { SEEDS, CATEGORIES, UNITS, defaultState, validAvatar, clone, id, norm, num, qty, unitName, money, moneyRange, displayQty, freshRecipe, freshIngredient, groupIngredients, ingredientGroupName, normalizeRecipe, lookupPrice, itemUnitPrice, ingredientCost, recipeCosts, parseRecipeText, quantityRange, normalizeOCRRecipeText, formatIngredientAmount, normalizePrice, readState, writeState, backupState, parseBackup, mergeBackup, addToShopping } from './core.js?v=36';
+import { SEEDS, CATEGORIES, UNITS, defaultState, validAvatar, clone, id, norm, num, qty, unitName, money, moneyRange, displayQty, freshRecipe, freshIngredient, groupIngredients, ingredientGroupName, normalizeRecipe, lookupPrice, itemUnitPrice, ingredientCost, recipeCosts, parseRecipeText, quantityRange, normalizeOCRRecipeText, formatIngredientAmount, normalizePrice, readState, writeState, backupState, parseBackup, mergeBackup, addToShopping } from './core.js?v=37';
 
 const $ = (s,ctx=document)=>ctx.querySelector(s);
 const app=$('#app'), modal=$('#overlay'), toastEl=$('#toast');
@@ -32,13 +32,18 @@ function asset(key){
 const artURL=key=>{const src=asset(key);return src?`url('${esc(src.startsWith('data:')?src:new URL(src,document.baseURI).href)}')`:'none'};
 
 
-const brand=()=>asset('brand/app-icon')?`<img src="${asset('brand/app-icon')}" alt="" width="42" height="42">`:`<span class="brand-fallback">${I('bowl',25)}</span>`;
-const brandIcon=asset('brand/app-icon');
-document.documentElement?.style?.setProperty('--chef-tools',artURL('brand/cloud-helpers'))
+const brand=()=>asset('brand/atelier')?`<img src="${asset('brand/atelier')}" alt="" width="42" height="42">`:`<span class="brand-fallback">${I('bowl',25)}</span>`;
+const brandIcon=asset('brand/atelier');
+const objects={book:0,spark:1,basket:2,coins:3,file:4,award:5,create:6,cloud:7,like:8}
+const scenes={kitchen:0,read:1,world:2,shop:3,find:4,timer:5}
+const scene=key=>`<img class="scene scene-${key}" src="${asset('brand/cloud-'+scenes[key])}" draggable="false" alt="">`
+function toolArt(key){
+ const art=key in scenes?'cloud-'+scenes[key]:'utensil-'+objects[key]
+ return `<i class="yx-art yx-art-${key}" aria-hidden="true" style="--yx-art:${artURL('brand/'+art)}"></i>`
+}
 document.documentElement?.style?.setProperty('--chef-food',artURL('brand/taste'))
-document.documentElement?.style?.setProperty('--chef-profile',artURL('brand/yunzai-launch'))
+
 guardTouchZoom()
-document.documentElement?.style?.setProperty('--yx-art',artURL('brand/kitchen-tools'))
 document.documentElement?.style?.setProperty('--aq-food',artURL('brand/pantry'))
 let state=readState(), page='home', overlay=null, draft=null, filter={recipes:'全部',discover:'全部',prices:'全部'}, query={recipes:'',discover:'',prices:''}, listMode='grid', recipeSort='recent', recipeTab='all', priceEditIndex=-1, toastTimer, draftTimer, installPrompt=null, activeTimer=null, timerRemaining=0, timerEnd=0, cookIndex=0, lastFocus=null;
 let renderedPage=null,renderedOverlay=null,cookDone=new Set(),cookCompleting=false;
@@ -59,8 +64,8 @@ async function writeShared(recipe,deleted=false){if(!mayManageShared()||sharedBu
 const accountPhase=()=>cloudSync?.phase||'guest';
 const phaseText=()=>({guest:'访客模式',loading:'正在读取云端',synced:'云端已同步',pending:'等待同步',syncing:'同步中',offline:'离线 · 待同步',setup:'云端表待启用',conflict:'需要处理同步冲突','cache-error':'本机缓存写入失败'}[accountPhase()]||'访客模式');
 const userName=()=>state.profile.name||activeUser?.user_metadata?.display_name||activeUser?.email?.split('@')[0]||'云享谱访客';
-const avatarSrc=()=>{const avatar=validAvatar(state.profile?.avatar);return avatar.startsWith('data:')?avatar:asset(({yunzai:'brand/app-icon',hero:'brand/yunzai-hero',explore:'brand/yunzai-explore',launch:'brand/yunzai-launch'})[avatar]||'')};
-const avatarHTML=()=>!activeUser&&!state.profile.name&&state.profile.avatar==='yunzai'?`<span class="guest-avatar-art yx-art yx-art-me"><img src="${asset('brand/app-icon')}" alt=""></span>`:avatarSrc()?`<img src="${esc(avatarSrc())}" alt="" decoding="async">`:`<span class="avatar-initial">${esc(Array.from(userName()).slice(0,1).join('').toUpperCase())}</span>`;
+const avatarSrc=()=>{const avatar=validAvatar(state.profile?.avatar);return avatar.startsWith('data:')?avatar:asset(({yunzai:'brand/atelier',hero:'brand/cloud-1',explore:'brand/cloud-2',launch:'brand/cloud-4'})[avatar]||'')};
+const avatarHTML=()=>!activeUser&&!state.profile.name&&state.profile.avatar==='yunzai'?`<span class="guest-avatar-art yx-art yx-art-me"><img src="${asset('brand/atelier')}" alt=""></span>`:avatarSrc()?`<img src="${esc(avatarSrc())}" alt="" decoding="async">`:`<span class="avatar-initial">${esc(Array.from(userName()).slice(0,1).join('').toUpperCase())}</span>`;
 const accountDot=()=>`<span class="sync-dot ${accountPhase()==='synced'?'success':activeUser?'warning':''}"></span>`;
 // Account presence is independent of cloud data synchronization.
 const identityDot=()=>`<span class="identity-dot ${activeUser?'signed-in':'guest'}" aria-hidden="true"></span>`;
@@ -123,7 +128,7 @@ function recipeTitleHTML(value){
  return parts?`<span class="recipe-title-main">${esc(parts[1].trim())}</span><span class="recipe-title-qualifier">${esc(parts[2])}</span>`:`<span class="recipe-title-main">${esc(name)}</span>`;
 }
 const coverNameSize=name=>{const units=Array.from(String(name||'')).reduce((n,c)=>n+(/[\x00-\xFF]/.test(c)?.55:1),0);return units>21?'name-size-xl':units>11?'name-size-long':'name-size-regular'};
-const coverPlaceholder=r=>`<div class="cover-art cover-empty name-cover ${coverNameSize(r.name)}" aria-hidden="true" style="--cover-art:${artURL('brand/recipe-paper')}"><div class="name-cover-inner"><strong class="name-cover-title">${recipeTitleHTML(r.name)}</strong></div></div>`;
+const coverPlaceholder=r=>`<div class="cover-art cover-empty name-cover ${coverNameSize(r.name)}" style="--cover-art:${artURL('brand/utensil-0')}" aria-hidden="true"><div class="name-cover-inner"><strong class="name-cover-title">${recipeTitleHTML(r.name)}</strong></div></div>`;
 const catTone=c=>({'蛋糕':'pink','饼干':'gold','面包':'gold','慕斯':'pink','酱料':'mint','饮品':'mint','塔类':'pink','其他':'soft'}[c]||'mint');
 function persist(show=true){const ok=activeUser?cloudSync?.edit(state)===true:writeState(state);if(!ok&&show)toast('存储空间不足或浏览器已禁用本地存储。请尽快导出备份。','warn');return ok}
 function toast(message,type='ok'){
@@ -132,14 +137,14 @@ function toast(message,type='ok'){
 const openPage=(p)=>{page=p;renderMain();closeOverlay(false)};
 const navs=[{id:'home',name:'首页',icon:'home'},{id:'recipes',name:'我的厨房',icon:'kitchen'},{id:'discover',name:'共享库',icon:'compass'},{id:'me',name:'我的',icon:'user'}];
 const navPage=()=>page==='prices'?'home':page;const navIndex=()=>navs.findIndex(n=>n.id===navPage());
-function navHTML(desktop){return '<i class="nav-indicator" aria-hidden="true"></i>'+navs.map(n=>`<button class="nav-item ${navPage()===n.id?'active':''}" data-action="navigate" data-page="${n.id}" aria-current="${navPage()===n.id?'page':'false'}" aria-label="${n.name}">${I(n.icon,desktop?23:22)}${desktop?'':'<i class="yx-tab-art yx-art yx-art-'+n.id+'" aria-hidden="true"></i>'}<span>${n.name}</span></button>`).join('')}
+function navHTML(desktop){return '<i class="nav-indicator" aria-hidden="true"></i>'+navs.map(n=>`<button class="nav-item ${navPage()===n.id?'active':''}" data-action="navigate" data-page="${n.id}" aria-current="${navPage()===n.id?'page':'false'}" aria-label="${n.name}">${I(n.icon,desktop?23:22)}<span>${n.name}</span></button>`).join('')}
 
 // Top bar, service icons and kitchen summary use the same actions as the library views.
 function yxPackLink(){
- return `<button class="mint-pack" data-action="pack-open"><span>灵感卡包</span><img class="pack-home-mascot" src="${asset('brand/yunzai-launch')}" draggable="false" alt=""></button>`
+ return `<button class="mint-pack" data-action="pack-open"><span>灵感卡包</span><img class="pack-home-mascot" src="${asset('brand/foil-azure')}" draggable="false" alt=""></button>`
 }
 function shell(content) {
- return `<div class="app-shell" style="--yx-art:${artURL('brand/kitchen-tools')}">
+ return `<div class="app-shell">
   <div class="workspace">
   <header class="topbar"><div class="yx-top">
     <button class="brand-button" data-action="navigate" data-page="home" aria-label="云享谱首页">${brand()}<span><strong>云享谱</strong></span></button>
@@ -203,22 +208,22 @@ const milestoneLabel=m=>m.mode==='ingredients'?m.ingredientCount+' 项食材已�
 let packDeckIds=[],packRound=0;
 const packDeck=()=>packDeckIds.map(id=>sharedRecipes.find(r=>r.id===id)).filter(Boolean);
 function packPacket(){
- const src=asset('brand/foil-jade');
+ const src=asset('brand/foil-azure');
  return `<span class="pack-packet" aria-hidden="true"><img class="pack-packet-body" src="${esc(src)}" alt="" draggable="false" decoding="async" fetchpriority="high"><img class="pack-seal-top" src="${esc(src)}" alt="" draggable="false" decoding="async"></span>`
 }
 
 function packCard(r,i){
  const src=getCover(r),number=String(i+1).padStart(2,'0'),tone=['jade','lilac','amber','rose','ocean'][i%5];
- return `<button class="pack-card pack-tone-${tone}${src?'':' pack-name-card'}" draggable="false" data-pack-card data-pack-id="${esc(r.id)}" data-action="pack-detail" data-id="${esc(r.id)}" aria-label="查看食谱：${esc(r.name)}" style="--card-i:${i}${src?'':';--pack-paper:'+artURL('brand/recipe-paper')}" ${src?'':`data-name-art="${esc(asset('brand/recipe-paper'))}"`} ${overlay.reveal?'disabled aria-hidden="true"':''}><span class="pack-card-tilt"><span class="pack-card-flip"><span class="pack-card-back" aria-hidden="true"></span><span class="pack-card-front"><span class="pack-card-image"><span class="pack-card-placeholder ${coverNameSize(r.name)}" aria-hidden="true"><strong class="pack-name-title">${recipeTitleHTML(r.name)}</strong></span>${src?`<img src="${esc(src)}" alt="" draggable="false" decoding="async" loading="eager">`:''}</span><span class="pack-card-gradient"></span><span class="pack-card-top"><span class="pack-card-category">${esc(r.category||'食谱')}</span><span class="pack-card-num">${number}</span></span><span class="pack-card-copy">${src?`<strong title="${esc(r.name)}">${esc(r.name)}</strong>`:''}<span class="pack-card-footer"><span>${r.ingredients.length} 项食材 · ${r.steps.length} 步</span>${I('chevron',17)}</span></span><span class="pack-foil" aria-hidden="true"></span><span class="pack-card-edge" aria-hidden="true"></span></span></span></span></button>`
+ return `<button class="pack-card pack-tone-${tone}${src?'':' pack-name-card'}" draggable="false" data-pack-card data-pack-id="${esc(r.id)}" data-action="pack-detail" data-id="${esc(r.id)}" aria-label="查看食谱：${esc(r.name)}" style="--card-i:${i}${src?'':';--pack-paper:'+artURL('brand/utensil-0')}" ${src?'':`data-name-art="${esc(asset('brand/utensil-0'))}"`} ${overlay.reveal?'disabled aria-hidden="true"':''}><span class="pack-card-tilt"><span class="pack-card-flip"><span class="pack-card-back" aria-hidden="true"></span><span class="pack-card-front"><span class="pack-card-image"><span class="pack-card-placeholder ${coverNameSize(r.name)}" aria-hidden="true"><strong class="pack-name-title">${recipeTitleHTML(r.name)}</strong></span>${src?`<img src="${esc(src)}" alt="" draggable="false" decoding="async" loading="eager">`:''}</span><span class="pack-card-gradient"></span><span class="pack-card-top"><span class="pack-card-category">${esc(r.category||'食谱')}</span><span class="pack-card-num">${number}</span></span><span class="pack-card-copy">${src?`<strong title="${esc(r.name)}">${esc(r.name)}</strong>`:''}<span class="pack-card-footer"><span>${r.ingredients.length} 项食材 · ${r.steps.length} 步</span>${I('chevron',17)}</span></span><span class="pack-foil" aria-hidden="true"></span><span class="pack-card-edge" aria-hidden="true"></span></span></span></span></button>`
 }
 function packBurst(){
  return '<div class="pack-burst" aria-hidden="true"><span class="pack-burst-halo"></span></div>'
 }
 function packDialog(){
  const cards=packDeck(),drawn=cards.length>0&&!overlay.sealed,n=Math.min(5,new Set(yxPackCandidates().map(r=>r.id)).size),revealing=Boolean(overlay.reveal);
- const stageArt='--aq-back:'+artURL('brand/yunzai-card')+';--pack-stage-art:'+artURL('brand/cloud-studio')+';--pack-stage-art-mobile:'+artURL('brand/cloud-stage');
+ const stageArt='--aq-back:'+artURL('brand/orbit-back')+';--pack-stage-art:'+artURL('brand/orbit')+';--pack-stage-art-mobile:'+artURL('brand/orbit');
  const meter=`<div class="pack-reveal-meter" role="status" aria-live="polite"><span class="pack-reveal-count">${revealing?'00':String(cards.length).padStart(2,'0')} / ${String(cards.length).padStart(2,'0')}</span><span class="pack-reveal-pips" aria-hidden="true">${cards.map(()=>`<i class="pack-reveal-pip ${revealing?'':'is-revealed'}"></i>`).join('')}</span></div>`;
- const body=drawn?`<div class="pack-stage pack-drawn ${revealing?'pack-reveal':''}" style="${stageArt}"><div class="pack-stage-intro"><h3>${revealing?'今日灵感':'今日灵感'}</h3><p>${revealing?'':'选一道喜欢的，看看怎么做'}</p>${meter}</div><div class="pack-cards-stage">${revealing?`<canvas class="pack-card-webgl" aria-hidden="true"></canvas>${overlay.packHandoff?.engine?'':`<div class="pack-opening-art" aria-hidden="true">${packPacket()}</div>`}${packBurst()}`:''}<div class="pack-rail" style="--card-count:${cards.length}" aria-label="本次抽出的 ${cards.length} 张食谱卡">${cards.map(packCard).join('')}</div></div><div class="pack-pagination"><button class="pack-prev" aria-label="上一张卡片">${I('arrow',20)}</button><div class="pack-dots">${cards.map((r,i)=>`<button data-pack-index="${i}" aria-label="第 ${i+1} 张：${esc(r.name)}" aria-current="${i===0?'true':'false'}"><span></span></button>`).join('')}</div><span class="pack-position">1 / ${cards.length}</span><button class="pack-next" aria-label="下一张卡片">${I('chevron',20)}</button></div></div>`:`<div class="pack-stage pack-sealed" style="${stageArt}"><canvas data-card-back="${esc(asset('brand/yunzai-card'))}" class="pack-sealed-webgl" aria-hidden="true"></canvas><div class="pack-stage-intro"><h3>拆开今日灵感</h3><p>内含 ${n} 张随机食谱卡</p></div><div class="pack-sealed-art"><div class="pack-tear-unit">${packPacket()}<img class="pack-torn-preview" src="${esc(asset('brand/foil-jade'))}" alt="" aria-hidden="true" draggable="false" decoding="async"><span class="pack-tear-glow" aria-hidden="true"></span><div class="pack-tear-track" role="slider" tabindex="0" aria-label="划开卡包封口，向右拖动或按方向键" aria-describedby="pack-tear-hint" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0% 已撕开" aria-disabled="${n?'false':'true'}"><span class="pack-tear-guide" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.2 8.2 21 21M8.2 15.8 21 3M14 14l1.5 1.5"/></svg><i></i></span></div></div></div><p class="pack-tear-hint" data-idle="${!!n}" id="pack-tear-hint">${n?'沿着卡包封口，向右划到底':'暂无可抽取的食谱'}</p></div>`;
+ const body=drawn?`<div class="pack-stage pack-drawn ${revealing?'pack-reveal':''}" style="${stageArt}"><div class="pack-stage-intro"><h3>${revealing?'今日灵感':'今日灵感'}</h3><p>${revealing?'':'选一道喜欢的，看看怎么做'}</p>${meter}</div><div class="pack-cards-stage">${revealing?`<canvas class="pack-card-webgl" aria-hidden="true"></canvas>${overlay.packHandoff?.engine?'':`<div class="pack-opening-art" aria-hidden="true">${packPacket()}</div>`}${packBurst()}`:''}<div class="pack-rail" style="--card-count:${cards.length}" aria-label="本次抽出的 ${cards.length} 张食谱卡">${cards.map(packCard).join('')}</div></div><div class="pack-pagination"><button class="pack-prev" aria-label="上一张卡片">${I('arrow',20)}</button><div class="pack-dots">${cards.map((r,i)=>`<button data-pack-index="${i}" aria-label="第 ${i+1} 张：${esc(r.name)}" aria-current="${i===0?'true':'false'}"><span></span></button>`).join('')}</div><span class="pack-position">1 / ${cards.length}</span><button class="pack-next" aria-label="下一张卡片">${I('chevron',20)}</button></div></div>`:`<div class="pack-stage pack-sealed" style="${stageArt}"><canvas data-card-back="${esc(asset('brand/orbit-back'))}" class="pack-sealed-webgl" aria-hidden="true"></canvas><div class="pack-stage-intro"><h3>今天吃什么？</h3><p>一次拆出 ${n} 张食谱卡</p></div><div class="pack-sealed-art"><div class="pack-tear-unit">${packPacket()}<img class="pack-torn-preview" src="${esc(asset('brand/foil-azure'))}" alt="" aria-hidden="true" draggable="false" decoding="async"><span class="pack-tear-glow" aria-hidden="true"></span><div class="pack-tear-track" role="slider" tabindex="0" aria-label="划开卡包封口，向右拖动或按方向键" aria-describedby="pack-tear-hint" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0% 已撕开" aria-disabled="${n?'false':'true'}"><span class="pack-tear-guide" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.2 8.2 21 21M8.2 15.8 21 3M14 14l1.5 1.5"/></svg><i></i></span></div></div></div><p class="pack-tear-hint" data-idle="${!!n}" id="pack-tear-hint">${n?'沿封口向右划到底':'暂无可抽取的食谱'}</p></div>`;
  const foot=drawn?`<button class="pack-draw-btn" data-action="pack-again" ${!n||revealing?'disabled':''}>${I('spark',19)}<span>${revealing?'正在揭晓…':'再开一包'}</span></button>`:'';
  return dialogFrame('灵感卡包','',body,foot,'screen pack-dialog')
 }
@@ -313,14 +318,14 @@ function yxHero(){
  if(!n)return `<button class="yx-draft" data-action="open-text-import">${I('book',22)}导入一份食谱</button>`
  yxHeroIndex=(yxHeroIndex%n+n)%n
  const r=arr[yxHeroIndex]
- return `<div class="mint-head"><h2>今日推荐</h2><button class="mint-next" data-action="yx-next">换一份 ${I('chevron',14)}</button></div>
+ return `<div class="daily-title"><h2>今日推荐</h2><button class="mint-next" data-action="yx-next">换一份 ${I('chevron',14)}</button></div>
    <button class="yx-story" data-action="detail" data-id="${esc(r.id)}" aria-label="查看${esc(r.name)}">
-    <span class="mint-copy"><strong>${esc(r.name)}</strong>
+    <span class="story-info"><strong>${esc(r.name)}</strong>
     <small>${esc(r.category)} · ${r.ingredients.length} 项食材 · ${r.steps.length} 步</small>
     <b>查看做法 ${I('chevron',13)}</b></span>
-    <span class="recipe-cover mint-taste"><img src="${esc(getCover(r))}" alt="" fetchpriority="high" draggable="false"></span>
+    <span class="recipe-cover story-photo"><img src="${esc(getCover(r))}" alt="" fetchpriority="high" draggable="false"></span>
    </button>
-   <div class="mint-dots" aria-label="切换推荐">
+   <div class="daily-dots" aria-label="切换推荐">
     ${arr.map((k,i)=>`<button aria-label="第 ${i+1} 份，${esc(k.name)}" data-action="yx-slide" data-index="${i}" aria-pressed="${i===yxHeroIndex}"><i></i></button>`).join('')}
    </div>`
 }
@@ -352,7 +357,7 @@ app.addEventListener?.('touchend',ev=>{
 },{passive:true})
 function yxTools(){
  const tools=[['create','新建配方','create'],['spark','智能导入','open-text-import'],['coins','价格库','go-prices'],['basket','采购清单','shopping']]
- return `<div class="mint-tools" role="group" aria-label="常用工具">${tools.map(([ic,name,act])=>`<button data-action="${act}"><i class="yx-art yx-art-${ic}" aria-hidden="true"></i><span>${name}</span>${act==='shopping'&&state.shopping.some(row=>!row.done)?'<b aria-label="有待买食材"></b>':''}</button>`).join('')}</div>`
+ return `<div class="shortcuts" role="group" aria-label="常用工具">${tools.map(([ic,name,act])=>`<button data-action="${act}">${toolArt(ic)}<span>${name}</span>${act==='shopping'&&state.shopping.some(row=>!row.done)?'<b aria-label="有待买食材"></b>':''}</button>`).join('')}</div>`
 }
 // Use local calendar dates to avoid treating an evening cooking session as the next day.
 function mintWeek(now=new Date()){
@@ -364,18 +369,17 @@ function mintArchive(recent){
  const week=mintWeek(),count=week.filter(Boolean).length
  const values=[['go-recipes',state.recipes.length,'我的配方'],['go-favorites',favoriteCount(),'我的收藏'],['go-discover',yxShared().length,'共享精选']]
  const last=recent[0],pending=state.shopping.filter(x=>!x.done).length
- const line=pending?['shopping','shopping','采购清单还有 '+pending+' 项食材待买']:last?['clock','detail','上次看过 · '+last.name]:['spark','open-text-import','粘贴食谱，自动整理食材和步骤']
- return `<section class="mint-file" aria-label="我的厨房档案">
-   <header class="mint-tab"><h2>我的厨房档案</h2><button data-action="go-recipes">进入厨房 <i>${I('chevron',13)}</i></button></header>
-   <div class="mint-sleeve">
-    <div class="mint-papers">
-     <div class="mint-numbers">${values.map(([action,n,label])=>`<button data-action="${action}"><strong>${n}</strong><span>${label}</span></button>`).join('')}</div>
-     <button class="mint-line" data-action="${line[1]}"${line[1]==='detail'?` data-id="${esc(last.id)}"`:''}>${I(line[0],16)}<span>${esc(line[2])}</span>${I('chevron',15)}</button>
-    </div>
+ const line=pending?['shopping','shopping','采购清单还有 '+pending+' 项食材待买']:last?['clock','detail','上次看过 · '+last.name]:['spark','open-text-import','粘贴文字或识别图片食材和步骤']
+ return `<section class="mint-file notebook" aria-label="我的厨房档案">
+   <div class="log-title"><button data-action="go-recipes">我的厨房档案 ${I('chevron',17)}</button>
     <button class="mint-week" data-action="milestone-all" aria-label="本周下厨 ${count} 天，查看制作记录">
-     <span>本周下厨 ${count} 天 <em>制作记录 ${I('chevron',14)}</em></span>
+     <span>本周下厨 ${count} 天</span>
      <i aria-hidden="true">${week.map(done=>`<b class="${done?'on':''}"></b>`).join('')}</i>
     </button>
+   </div>
+   <div class="log-paper">
+     <div class="mint-numbers">${values.map(([action,n,label])=>`<button data-action="${action}"><strong>${n}</strong><span>${label}</span></button>`).join('')}</div>
+     <button class="mint-line" data-action="${line[1]}"${line[1]==='detail'?` data-id="${esc(last.id)}"`:''}>${I(line[0],16)}<span>${esc(line[2])}</span>${I('chevron',15)}</button>
    </div>
   </section>`
 }
@@ -387,12 +391,14 @@ function home(){
  const current=yxSlideList()[yxHeroIndex];const featured=yxShared().filter(r=>r.id!==current?.id&&yxGroup(r)==='食谱')
  const picks=featured.filter(r=>['seed_55','seed_46','seed_43','seed_39','seed_18','seed_23','seed_60','seed_21','seed_15','seed_42'].includes(r.id))
  const more=[...picks,...featured.filter(r=>!picks.includes(r))].slice(0,8)
- return `${user?`<h1 class="yx-hello">${esc(homeDaypart(new Date().getHours()))}，<span>${esc(user)}</span></h1>`:''}
-  ${yxResumeRow()}${yxDraft()}
-  <div class="mint-dashboard">
+ return `<div class="mint-dashboard start">
+   <div class="start-stack"><section class="salute">${user?`<h1 class="yx-hello">${esc(homeDaypart(new Date().getHours()))}，<span>${esc(user)}</span></h1>`:'<h1>今天，吃点什么？</h1>'}
+    <button data-action="go-discover">逛逛共享库 ${I('chevron',15)}</button>${scene('kitchen')}
+   </section>
+   ${yxResumeRow()}${yxDraft()}
    ${yxTools()}
-   ${mintArchive(recent)}
-   <section class="yx-spotlight" aria-label="今日推荐" aria-roledescription="轮播图">${story}</section>
+   ${mintArchive(recent)}</div>
+   <section class="yx-spotlight today" aria-label="今日推荐" aria-roledescription="轮播图">${story}</section>
   </div>
   ${homeRecent(recent)}
   <section class="yx-section">${sectionTitle('共享精选','','go-discover','查看更多')}<div class="recipe-grid">${more.map(r=>recipeCard(r)).join('')}</div></section>`
@@ -407,8 +413,8 @@ function mintPicks(){
 function mintShelf(){
  const picks=mintPicks()
  if(!picks.length)return ''
- return `<section class="mint-file mint-collection"><header class="mint-tab"><h2>灵感推荐</h2><button data-action="go-favorites">我的收藏 <i>${I('chevron',13)}</i></button></header>
- <div class="mint-sleeve">${picks.map(r=>`<article><button data-action="detail" data-id="${esc(r.id)}">${coverHTML(r)}<strong>${esc(r.name)}</strong><small>${esc(r.category)} · ${r.steps.length} 步</small></button>
+ return `<section class="weekly"><header class="weekly-head"><h2>灵感推荐</h2><button data-action="go-favorites">我的收藏 <i>${I('chevron',13)}</i></button></header>
+ <div class="weekly-grid">${picks.map(r=>`<article><button data-action="detail" data-id="${esc(r.id)}">${coverHTML(r)}<strong>${esc(r.name)}</strong><small>${esc(r.category)} · ${r.steps.length} 步</small></button>
  <button class="mint-save" data-action="favorite" data-id="${esc(r.id)}" aria-label="${favored(r.id)?'取消收藏':'收藏'} ${esc(r.name)}" aria-pressed="${favored(r.id)}">${I(favored(r.id)?'check':'plus',14)}${favored(r.id)?'已收藏':'收藏'}</button></article>`).join('')}</div></section>`
 }
 function searchBar(pageKey,placeholder){return `<div class="search-field">${I('search',20)}<input id="search-${pageKey}" data-query="${pageKey}" type="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(query[pageKey])}">${query[pageKey]?iconBtn('close','clear-search','清除搜索','data-key="'+pageKey+'"'):''}</div>`}
@@ -416,9 +422,9 @@ function pills(items,value,key){return `<div class="pills" role="list" aria-labe
 const matches=(r,s)=>!s||norm([r.name,r.category,r.note,...r.ingredients.map(i=>i.name)].join(' ')).includes(norm(s));
 function yxEmptyKitchen(){
  const hasTabs=favoriteCount()||state.recent.some(findRecipe)
- return `<div class="page-heading"><h1>我的厨房</h1>${iconBtn("plus","create","新建配方")}<button class="text-link yx-backup" data-action="import-json">${I('upload',16)}导入备份</button></div>
+ return `<div class="page-heading empty-heading"><h1>我的厨房</h1>${iconBtn("plus","create","新建配方")}<button class="text-link yx-backup" data-action="import-json">${I('upload',16)}导入备份</button></div>
  ${yxDraft()}${hasTabs?`<div class="yx-jump"><button data-action="yx-recent">${I('clock',17)} 最近打开</button><button data-action="go-favorites">${I('heart',17)} 我的收藏</button></div>`:''}<section class="yx-welcome"><div>
-  <img src="${asset('brand/yunzai-hero')}" width="184" height="172" alt="" draggable="false">
+  <img src="${asset('brand/cloud-1')}" width="184" height="172" alt="" draggable="false">
   <h2>记下第一道拿手菜</h2>
   <p>粘贴一段做法，自动整理食材和步骤。</p>
   <div class="button-group">${btn('智能导入','open-text-import','spark','dark')}${btn('手动填写','manual-create','edit','secondary')}</div>
@@ -433,7 +439,7 @@ function recipesPage(){
   if(recipeSort==='name')results.sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
   else if(recipeSort==='cost')results.sort((a,b)=>value(a).total-value(b).total);
   else results.sort((a,b)=>state.recent.indexOf(a.id)===-1?state.recent.indexOf(b.id)===-1?b.updatedAt.localeCompare(a.updatedAt):1:state.recent.indexOf(b.id)===-1?-1:state.recent.indexOf(a.id)-state.recent.indexOf(b.id));
-  return `<div class="page-heading"><div><div class="yx-kitchen-label" hidden></div><h1>我的厨房</h1></div><div class="mint-k-actions"><button class="yx-draw" data-action="open-text-import">${I('spark',17)} 智能导入</button>${iconBtn('plus','create','新建配方')}</div></div>${yxDraft()}<div class="control-panel"><div class="tab-switch" style="--segment-index:${['all','recent','favorites'].indexOf(recipeTab)}"><i class="segment-indicator" aria-hidden="true"></i>${[{id:'all',n:'全部'},{id:'recent',n:'最近'},{id:'favorites',n:'收藏'}].map(t=>`<button class="${recipeTab===t.id?'active':''}" data-action="recipe-tab" data-tab="${t.id}" aria-pressed="${recipeTab===t.id}">${t.n}</button>`).join('')}</div><div class="search-controls">${searchBar('recipes','搜索配方或食材')}${iconBtn(listMode==='grid'?'list':'grid','toggle-layout',listMode==='grid'?'切换列表':'切换卡片')}<details class="sort-menu"><summary class="icon-btn" aria-label="配方排序">${I('filter',20)}</summary><div class="sort-pop" role="group" aria-label="排序方式">${[['recent','最近更新','clock'],['name','名称排序','list'],['cost','成本排序','coins']].map(([v,label,icon])=>`<button data-action="sort-recipes" data-sort-value="${v}" aria-pressed="${recipeSort===v}">${I(icon,19)}<span>${label}</span>${recipeSort===v?I('check',17):''}</button>`).join('')}</div></details></div>${pills(['全部',...categoryList()],cat,'recipes')}</div><div class="results-head"><span>${results.length} 份配方</span><button class="text-link" data-action="import-json">${I('upload',15)} 导入备份</button></div>${results.length?`<div class="${listMode==='grid'?'recipe-grid':'stack-rows'}">${results.map(r=>(listMode==='grid'?recipeCard:recipeRow)(r,value(r))).join('')}</div>`:`<div class="empty-card large-empty"><span class="empty-icon">${I(recipeTab==='favorites'?'bookmark':q?'search':'book',35)}</span><h2>${q||cat!=='全部'?'没有匹配的配方':recipeTab==='recent'?'还没有浏览记录':recipeTab==='favorites'?'还没有收藏':'还没有自己的配方'}</h2><p>${q||cat!=='全部'?'试试其他分类、菜名或食材':recipeTab==='favorites'?'在共享精选或个人配方中收藏喜欢的食谱。':'从一份手动配方或智能导入开始。'}</p><div class="button-group">${btn(q||cat!=='全部'?'重置筛选':recipeTab==='favorites'?'浏览精选':'新建配方',q||cat!=='全部'?'yx-reset':recipeTab==='favorites'?'go-discover':'create',q?'close':recipeTab==='favorites'?'compass':'plus','dark',q||cat!=='全部'?'data-key="recipes"':'')}${!q&&cat==='全部'&&recipeTab==='all'?btn('浏览精选','go-discover','compass','secondary'):''}</div></div>`}`
+  return `<div class="page-heading deck-heading"><div><h1>我的厨房</h1><p>已收录 ${state.recipes.length} 份配方</p></div>${scene('read')}<div class="mint-k-actions"><button class="yx-draw" data-action="open-text-import">${I('spark',17)} 智能导入</button>${iconBtn('plus','create','新建配方')}</div></div>${yxDraft()}<div class="control-panel"><div class="tab-switch" style="--segment-index:${['all','recent','favorites'].indexOf(recipeTab)}"><i class="segment-indicator" aria-hidden="true"></i>${[{id:'all',n:'全部'},{id:'recent',n:'最近'},{id:'favorites',n:'收藏'}].map(t=>`<button class="${recipeTab===t.id?'active':''}" data-action="recipe-tab" data-tab="${t.id}" aria-pressed="${recipeTab===t.id}">${t.n}</button>`).join('')}</div><div class="search-controls">${searchBar('recipes','搜索配方或食材')}${iconBtn(listMode==='grid'?'list':'grid','toggle-layout',listMode==='grid'?'切换列表':'切换卡片')}<details class="sort-menu"><summary class="icon-btn" aria-label="配方排序">${I('filter',20)}</summary><div class="sort-pop" role="group" aria-label="排序方式">${[['recent','最近更新','clock'],['name','名称排序','list'],['cost','成本排序','coins']].map(([v,label,icon])=>`<button data-action="sort-recipes" data-sort-value="${v}" aria-pressed="${recipeSort===v}">${I(icon,19)}<span>${label}</span>${recipeSort===v?I('check',17):''}</button>`).join('')}</div></details></div>${pills(['全部',...categoryList()],cat,'recipes')}</div><div class="results-head"><span>${results.length} 份配方</span><button class="text-link" data-action="import-json">${I('upload',15)} 导入备份</button></div>${results.length?`<div class="${listMode==='grid'?'recipe-grid':'stack-rows'}">${results.map(r=>(listMode==='grid'?recipeCard:recipeRow)(r,value(r))).join('')}</div>`:`<div class="empty-card large-empty">${q||cat!=='全部'?scene('find'):toolArt(recipeTab==='favorites'?'like':'book')}<h2>${q||cat!=='全部'?'没有匹配的配方':recipeTab==='recent'?'还没有浏览记录':recipeTab==='favorites'?'还没有收藏':'还没有自己的配方'}</h2><p>${q||cat!=='全部'?'试试其他分类、菜名或食材':recipeTab==='favorites'?'在共享精选或个人配方中收藏喜欢的食谱。':'从一份手动配方或智能导入开始。'}</p><div class="button-group">${btn(q||cat!=='全部'?'重置筛选':recipeTab==='favorites'?'浏览精选':'新建配方',q||cat!=='全部'?'yx-reset':recipeTab==='favorites'?'go-discover':'create',q?'close':recipeTab==='favorites'?'compass':'plus','dark',q||cat!=='全部'?'data-key="recipes"':'')}${!q&&cat==='全部'&&recipeTab==='all'?btn('浏览精选','go-discover','compass','secondary'):''}</div></div>`}`
 }
 const categoryArt={
  '蛋奶类':['egg','egg'],'乳酪黄油':['cheese','butter'],'糖类':['cubes','sugar'],'粉类':['wheat','flour'],'油脂类':['drop','oil'],'坚果果干':['nut','nut'],'调味辅料':['seasoning','seasoning'],'香辛料':['spice','spice'],'酱料调味':['bottle','sauce'],'粮油干货':['grain','grain'],'肉禽蛋':['protein','protein'],'蔬菜菌菇':['leaf','vegetable'],'水果鲜果':['apple','fruit'],'其他':['box','other']
@@ -491,13 +497,13 @@ function syncPrices(reset=false){
 }
 function discoverPage(){
  const q=query.discover,cat=filter.discover,rows=yxShared().filter(r=>yxFilter==='全部'||yxFilter===yxGroup(r)),list=rows.filter(r=>(cat==='全部'||r.category===cat)&&matches(r,q));
- return `<div class="page-heading mint-list-title"><h1>共享精选</h1>${mayManageShared()?btn('添加共享配方','shared-create','plus','dark'):''}</div>
+ return `<div class="page-heading deck-heading"><div><h1>共享精选</h1><p>${yxShared().length} 份灵感，挑一道试试</p></div>${scene('world')}${mayManageShared()?btn('添加共享配方','shared-create','plus','dark'):''}</div>
 <div class="mint-find">${searchBar('discover','搜索菜名或食材')}${yxPackLink()}</div>
   ${!q&&cat==='全部'&&yxFilter==='全部'?mintShelf():''}
   <div class="yx-collection">${['全部','食谱','配比','工艺表'].map(k=>`<button data-action="yx-filter" data-kind="${k}" aria-pressed="${k===yxFilter}">${k==='全部'?'全部精选':k}</button>`).join('')}</div>
   <div class="control-panel">${pills(['全部',...new Set(rows.map(r=>r.category))],cat,'discover')}</div>
   <div class="results-head"><span>${list.length} 条结果</span><span>${sharedReady?'在线共享库':'内置精选'}</span></div>
-  ${list.length?`<div class="recipe-grid discover-grid">${list.map(r=>recipeCard(r)).join('')}</div>`:`<div class="empty-card large-empty">${I('search',30)}<h2>没有匹配的内容</h2>${btn('重置筛选','yx-reset','close','secondary','data-key="discover"')}</div>`}`
+  ${list.length?`<div class="recipe-grid discover-grid">${list.map(r=>recipeCard(r)).join('')}</div>`:`<div class="empty-card large-empty">${scene('find')}<h2>没有匹配的内容</h2>${btn('重置筛选','yx-reset','close','secondary','data-key="discover"')}</div>`}`
 }
 
 
@@ -507,7 +513,7 @@ function accountSyncCard(){
  if(!activeUser)return '';
  const phase=accountPhase(),pending=cloudSync?.record?.dirty;
  const detail=phase==='setup'?'账号已连接，独立云数据表等待管理员启用。当前改动保存在此账号的本机缓存。':phase==='conflict'?'另一台设备有更新。请先备份，再选择要保留的版本。':phase==='synced'?'你的配方、收藏、价格和成就在同账号设备间同步。':phase==='cache-error'?'缓存空间不足，请导出备份。':'本机修改会在恢复连接后同步。';
- return `<section class="account-sync"><div class="account-sync-heading"><span class="setting-icon tone-mint">${I('cloud',25)}</span><div>${accountDot()}<h3 class="sync-state-text">${esc(phaseText())}</h3></div>${phase!=='loading'?btn('同步','sync-now','cloud','secondary compact'):''}</div><p>${detail}</p>${phase==='conflict'?`<div class="sync-actions">${btn('使用云端','sync-remote','download','secondary compact')}${btn('以本机为准','sync-local','upload','secondary compact')}${btn('导出备份','backup','download','secondary compact')}</div>`:''}${guestHasData()?`<button class="text-link" data-action="migrate-guest">${I('upload',16)} 迁移本机访客数据</button>`:''}</section>`
+ return `<section class="account-sync"><div class="account-sync-heading">${toolArt('cloud')}<div>${accountDot()}<h3 class="sync-state-text">${esc(phaseText())}</h3></div>${phase!=='loading'?btn('同步','sync-now','cloud','secondary compact'):''}</div><p>${detail}</p>${phase==='conflict'?`<div class="sync-actions">${btn('使用云端','sync-remote','download','secondary compact')}${btn('以本机为准','sync-local','upload','secondary compact')}${btn('导出备份','backup','download','secondary compact')}</div>`:''}${guestHasData()?`<button class="text-link" data-action="migrate-guest">${I('upload',16)} 迁移本机访客数据</button>`:''}</section>`
 }
 let releasePull=null
 function profileTaste(){
@@ -523,21 +529,21 @@ function profileTaste(){
  <div class="taste-cloud" id="taste-cloud" aria-hidden="true">
  <div class="taste-parade" aria-hidden="true">
  ${secondary.slice(0,10).map((slot,i)=>`<span class="taste-dot taste-${i}">${sticker(slot)}</span>`).join('')}
- <div class="taste-main">${winner?sticker(winner.food):`<img src="${asset('brand/yunzai-hero')}" alt="">`}</div>
+ <div class="taste-main">${winner?sticker(winner.food):`<img src="${asset('brand/cloud-1')}" alt="">`}</div>
  </div><strong title="${esc(tied.map(r=>r.name+' × '+r.count).join('、'))}">${esc(title)}</strong></div>
  </div>`
 }
 function bindWorkspace(main){
  document.documentElement?.classList?.toggle('profile-top',page==='me')
- document.querySelector('meta[name="theme-color"]')?.setAttribute?.('content',page==='me'?'#39dbb3':page==='home'?'#48ddba':'#eaf4f3')
+ document.querySelector('meta[name="theme-color"]')?.setAttribute?.('content',page==='me'?'#90caff':'#b5d8ff')
  if(page==='me')releasePull=bindTastePull(main)
  bindGlassDock(app.querySelector('.mobile-nav'),p=>{if(p!==page)openPage(p)})
 }
 
-function mePage(){return `${profileTaste()}<div class="page-heading personal-heading"><div><div class="eyebrow">YOUR KITCHEN</div><h1>我的空间</h1><p>把每次下厨，留成自己的故事。</p></div></div><section class="personal-hero"><div class="personal-identity"><span class="profile-avatar" aria-hidden="true">${avatarHTML()}</span><div class="personal-name"><div class="personal-tag">${identityDot()}${activeUser?(mayManageShared()?'管理员':'云享谱会员'):'访客空间'}</div><h2>${esc(activeUser||state.profile.name?userName():'你好，美食家')}</h2><p>${activeUser?esc(activeUser.email||'已登录'): '配方保存在当前浏览器。'}</p></div></div><div class="personal-hero-actions">${btn('编辑资料','edit-profile','edit','secondary')}</div></section><div class="yx-account-links">
-   <button data-action="shopping"><i class="yx-art yx-art-basket" aria-hidden="true"></i><span><strong>采购清单</strong><small>${state.shopping.some(x=>!x.done)?state.shopping.filter(x=>!x.done).length+' 项待买':'暂无待买'}</small></span>${I('chevron',16)}</button>
-   <button data-action="go-prices"><i class="yx-art yx-art-coins" aria-hidden="true"></i><span><strong>价格库</strong><small>${state.prices.length} 种食材</small></span>${I('chevron',16)}</button>
- </div><div class="personal-layout"><div class="personal-left">${accountSyncCard()}${milestoneHistory()}</div><div class="personal-right"><section class="settings-card personal-settings"><div class="section-head"><div><span class="eyebrow">YOUR COLLECTION</span><h2>我的工具</h2></div></div>${settingRow('book','我的配方',state.recipes.length+' 份','go-recipes')}${settingRow('heart','我的收藏',favoriteCount()+' 份','go-favorites')}${settingRow('clock','最近打开',state.recent.filter(findRecipe).length+' 份','yx-recent')}${settingRow('medal','荣誉收藏',state.milestones.length+' 次','milestone-all')}${settingRow('spark','智能导入','粘贴食谱','open-text-import')}${settingRow('coins','价格变动',state.priceHistory.length+' 条采购记录','price-history')}</section><section class="settings-card personal-settings"><div class="section-head"><div><span class="eyebrow">ACCOUNT & DATA</span><h2>数据管理</h2></div></div>${activeUser?settingRow('user','账号管理','查看邮箱与同步状态','account-menu'):settingRow('cloud','登录 / 注册','在多台设备上同步配方','auth-open')}${settingRow('download','导出备份','保留配方、价格及成就','backup')}${settingRow('upload','导入备份','导入云享谱 JSON 备份','import-json')}${settingRow('file','添加到主屏幕','安装应用与离线使用','install')}${settingRow('info','关于云享谱','记录配方 · 算清成本','about')}${activeUser?settingRow('logout','退出登录','回到本机访客空间','auth-logout'):''}</section></div></div><div class="privacy-note"><span class="setting-icon">${I('checkCircle',22)}</span><div><strong>你的数据，由你掌控</strong><p>${activeUser?'云端数据按账号保存；本机缓存仅在当前账号下展示。':'访客配方只保存在本机，清理浏览器前请导出备份。'}</p></div></div>`}
+function mePage(){return `${profileTaste()}<div class="page-heading personal-heading"><div><h1>我的空间</h1></div></div><section class="personal-hero"><div class="personal-identity"><span class="profile-avatar" aria-hidden="true">${avatarHTML()}</span><div class="personal-name"><div class="personal-tag">${identityDot()}${activeUser?(mayManageShared()?'管理员':'云享谱会员'):'访客空间'}</div><h2>${esc(activeUser||state.profile.name?userName():'你好，美食家')}</h2><p>${activeUser?esc(activeUser.email||'已登录'): '配方保存在当前浏览器。'}</p></div></div><div class="personal-hero-actions">${!activeUser?btn('登录 / 注册','auth-open','','dark'):''}${btn('编辑资料','edit-profile','edit','secondary')}</div></section><div class="yx-account-links">
+   <button data-action="shopping">${toolArt('basket')}<span><strong>采购清单</strong><small>${state.shopping.some(x=>!x.done)?state.shopping.filter(x=>!x.done).length+' 项待买':'暂无待买'}</small></span>${I('chevron',16)}</button>
+   <button data-action="go-prices">${toolArt('coins')}<span><strong>价格库</strong><small>${state.prices.length} 种食材</small></span>${I('chevron',16)}</button>
+ </div><div class="personal-layout"><div class="personal-left">${accountSyncCard()}${milestoneHistory()}</div><div class="personal-right"><section class="settings-card personal-settings"><div class="section-head"><div><h2>我的工具</h2></div></div>${settingRow('book','我的配方',state.recipes.length+' 份','go-recipes')}${settingRow('heart','我的收藏',favoriteCount()+' 份','go-favorites')}${settingRow('clock','最近打开',state.recent.filter(findRecipe).length+' 份','yx-recent')}${settingRow('medal','荣誉收藏',state.milestones.length+' 次','milestone-all')}${settingRow('spark','智能导入','粘贴食谱','open-text-import')}${settingRow('coins','价格变动',state.priceHistory.length+' 条采购记录','price-history')}</section><section class="settings-card personal-settings"><div class="section-head"><div><h2>数据管理</h2></div></div>${activeUser?settingRow('user','账号管理','查看邮箱与同步状态','account-menu'):''}${settingRow('download','导出备份','保留配方、价格及成就','backup')}${settingRow('upload','导入备份','导入云享谱 JSON 备份','import-json')}${settingRow('file','添加到主屏幕','安装应用与离线使用','install')}${settingRow('info','关于云享谱','记录配方 · 算清成本','about')}${activeUser?settingRow('logout','退出登录','回到本机访客空间','auth-logout'):''}</section></div></div><div class="privacy-note"><span class="setting-icon">${I('checkCircle',22)}</span><div><strong>你的数据，由你掌控</strong><p>${activeUser?'云端数据按账号保存；本机缓存仅在当前账号下展示。':'访客配方只保存在本机，清理浏览器前请导出备份。'}</p></div></div>`}
 
 function renderMain(keep=false){
   releasePull?.();releasePull=null
@@ -594,23 +600,22 @@ function closeOverlay(restore=true){
   if(animation){if(dialog?.matches?.('.sheet'))playMotion(dialog,[{transform:'none'},{transform:'translateY(22px)'}],{duration:165});animation.finished.then(clear,()=>{})}else clear()
 }
 function dialogFrame(title,sub,body,foot='',mode='sheet',right='',extra=''){
-  return `<div class="overlay-backdrop" data-action="dismiss"><section class="dialog ${mode}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-top"><button class="icon-btn dialog-close" data-action="close" aria-label="关闭">${I(mode==='screen'||mode==='screen aq-import'&&overlay.viaCreate?'arrow':'close',22)}</button><div class="dialog-heading" tabindex="-1"><h2 id="dialog-title">${esc(title)}</h2>${sub?`<p>${esc(sub)}</p>`:''}</div>${right||'<span class="dialog-header-end"></span>'}</header><div class="dialog-scroll">${body}</div>${foot?`<footer class="dialog-footer">${foot}</footer>`:''}${extra}</section></div>`
+  return `<div class="overlay-backdrop" data-action="dismiss"><section class="dialog ${mode} view-${overlay.type}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><header class="dialog-top"><button class="icon-btn dialog-close" data-action="close" aria-label="关闭">${I(mode.startsWith('screen')&&!mode.includes('pack-dialog')?'arrow':'close',22)}</button><div class="dialog-heading" tabindex="-1"><h2 id="dialog-title">${esc(title)}</h2>${sub?`<p>${esc(sub)}</p>`:''}</div>${right||'<span class="dialog-header-end"></span>'}</header><div class="dialog-scroll">${body}</div>${foot?`<footer class="dialog-footer">${foot}</footer>`:''}${extra}</section></div>`
 }
 function choice(icon,title,desc,action,tone='mint'){return `<button class="choice-row" data-action="${action}"><span class="choice-icon tone-${tone}">${I(icon,26)}</span><span><strong>${title}</strong><small>${desc}</small></span>${I('chevron',20)}</button>`}
 const canReadPhotos=()=>location.protocol!=='file:'
-const toolArt=key=>`<i class="yx-art yx-art-${key}" aria-hidden="true"></i>`
 function createDialog(){
  const resume=yxDraftReady()?`<button class="aq-restore" data-action="resume-draft">${toolArt('create')}<span><small>继续上次草稿</small><strong>${esc(state.draft.name||'未命名配方')}</strong></span>${I('chevron',18)}</button>`:''
  return dialogFrame('新建配方','',`${resume}<div class="aq-ways">
- <button data-action="open-text-import">${toolArt('spark')}<strong>智能导入</strong><small>粘贴食谱，自动整理</small>${I('upRight',18)}</button>
+ <button data-action="open-text-import">${toolArt('spark')}<strong>智能导入</strong><small>${canReadPhotos()?'粘贴文字或识别图片':'粘贴文字，自动整理'}</small>${I('upRight',18)}</button>
  <button data-action="manual-create">${toolArt('create')}<strong>手动创建</strong><small>从空白配方开始</small>${I('upRight',18)}</button>
- </div><button class="aq-restore aq-backup" data-action="import-json">${I('upload',21)}<span><strong>导入 JSON</strong><small>从备份文件恢复配方</small></span>${I('chevron',18)}</button>`,'','sheet aq-create')
+ </div><button class="aq-restore aq-backup" data-action="import-json">${toolArt('file')}<span><strong>导入 JSON</strong><small>从备份文件恢复配方</small></span>${I('chevron',18)}</button>`,'','sheet aq-create')
 }
 const yxSample='雪山奶酪包（可做6个）\n雪山奶酪包：\n高粉300g\n糖30g\n酵母3g\n炼乳30g\n牛奶190g\n黄油20g\n盐3g\n奶酪酱：\n奶油奶酪120g\n糖15g\n淡奶油110g'
 function textImportDialog(){
  const scan=canReadPhotos()?`<button data-action="ocr-pick" id="ocrPick" aria-label="智能识别图片">${I('image',20)}<span>图片识别</span></button>`:`<a href="${NEXT_SITE_URL}" target="_blank" rel="noopener">${I('image',19)}图片识别 · 打开在线版 ${I('upRight',14)}</a>`
  return dialogFrame('智能导入','',`<div class="aq-import-body">
-  <div class="aq-intro">${toolArt('spark')}<div><h2>导入你的食谱</h2><p>自动区分食材、分组和制作步骤</p></div></div>
+  <div class="aq-intro">${scene('read')}<div><h2>把食谱交给云仔</h2><p>自动区分食材、分组和制作步骤</p></div></div>
   <div class="aq-paper">
    <div class="aq-sources"><button data-action="aq-paste">${I('copy',18)}粘贴文字</button>${scan}</div>
    <input id="ocrImage" type="file" accept="image/*" hidden>
@@ -765,7 +770,7 @@ function ingredientDetailGroups(c,f){
  return c.groups.map((g,i)=>`<section class="ingredient-group-detail">${groupHeading(g,i,groupSubtotal(g))}<div class="ingredient-group-rows">${g.entries.map(({row,index})=>ingredientDisplay(row,index,f)).join('')}</div></section>`).join('');
 }
 function field(label,fieldName,value,placeholder='',type='text',extra=''){return `<label class="form-field"><span>${label}</span><input data-draft="${fieldName}" type="${type}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${extra}></label>`}
-function editorDialog(){const c=recipeCosts(draft,state.prices);const src=getCover(draft);const existing=(sharedEditor?sharedRecipes:state.recipes).some(r=>r.id===draft.id);return dialogFrame(sharedEditor?(existing?'编辑共享配方':'添加共享配方'):(existing?'编辑配方':'新建配方'),sharedEditor?'管理员 · 发布后所有用户可见':'记录你的味道',`<div class="editor-layout"><section class="editor-main"><div class="form-card"><div class="cover-edit tone-${catTone(draft.category)}">${src?`<img src="${esc(src)}" alt="配方封面">`:`<span>${I('image',30)}<strong>添加一张封面</strong><small>让配方更好辨认</small></span>`}<label class="cover-upload">${I('camera',18)} ${src?'更换封面':'选择图片'}<input type="file" id="coverFile" accept="image/*" hidden></label>${src?iconBtn('close','remove-cover','移除封面'):''}</div>${field('配方名称 *','name',draft.name,'例如：巴斯克芝士蛋糕','text','maxlength="120" required')}<div class="two-fields"><label class="form-field"><span>分类</span><select data-draft="category">${categoryList().map(x=>`<option ${x===draft.category?'selected':''} value="${esc(x)}">${esc(x)}</option>`).join('')}<option value="__custom">+ 新分类</option></select></label>${field('出品数量','yieldCount',draft.yieldCount,'选填','number','min="1" step="any" inputmode="decimal"')}</div><label class="form-field"><span>出品单位</span><select data-draft="yieldUnit">${['份','个','块','盒','杯','盘','条'].map(x=>`<option ${x===draft.yieldUnit?'selected':''}>${x}</option>`).join('')}</select></label></div>
+function editorDialog(){const c=recipeCosts(draft,state.prices);const src=getCover(draft);const existing=(sharedEditor?sharedRecipes:state.recipes).some(r=>r.id===draft.id);return dialogFrame(sharedEditor?(existing?'编辑共享配方':'添加共享配方'):(existing?'编辑配方':'新建配方'),sharedEditor?'管理员 · 发布后所有用户可见':'',`<div class="editor-layout"><section class="editor-main"><div class="form-card"><div class="cover-edit tone-${catTone(draft.category)}">${src?`<img src="${esc(src)}" alt="配方封面">`:`<span>${toolArt('spark')}<strong>添加一张封面</strong><small>不上传时使用配方名</small></span>`}<label class="cover-upload">${I('camera',18)} ${src?'更换封面':'选择图片'}<input type="file" id="coverFile" accept="image/*" hidden></label>${src?iconBtn('close','remove-cover','移除封面'):''}</div>${field('配方名称 *','name',draft.name,'例如：巴斯克芝士蛋糕','text','maxlength="120" required')}<div class="two-fields"><label class="form-field"><span>分类</span><select data-draft="category">${categoryList().map(x=>`<option ${x===draft.category?'selected':''} value="${esc(x)}">${esc(x)}</option>`).join('')}<option value="__custom">+ 新分类</option></select></label>${field('出品数量','yieldCount',draft.yieldCount,'选填','number','min="1" step="any" inputmode="decimal"')}</div><label class="form-field"><span>出品单位</span><select data-draft="yieldUnit">${['份','个','块','盒','杯','盘','条'].map(x=>`<option ${x===draft.yieldUnit?'selected':''}>${x}</option>`).join('')}</select></label></div>
   <div class="form-card ingredient-form-card"><div class="form-section-title"><div><h3>食材清单</h3><p>按制作部分分组 · 价格库自动核算</p></div><span class="subtle-badge">${draftIngredientGroups().length} 组</span></div><datalist id="ingredientNames">${state.prices.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist><div class="ingredient-group-editors">${ingredientEditorGroups(c)}</div>${btn('添加食材分组','add-ingredient-group','plus','secondary wide add-ingredient-group')}<p class="field-hint">不同部分的同名食材单独记录，采购时自动合并。</p></div>
   <div class="form-card"><div class="form-section-title"><div><h3>制作步骤</h3><p>每行一步，保存后可进入烹饪模式</p></div></div><textarea data-draft="steps" class="steps-text" rows="5" placeholder="1. 处理食材&#10;2. 开始制作">${esc(draft.steps.join('\n'))}</textarea></div>
   ${overlay.importUnrecognized?.length?`<details class="form-card"><summary><strong>待核对原文 · ${overlay.importUnrecognized.length} 行</strong></summary><p class="footnote">这些内容未能明确识别，没有填入备注。可自行复制到相应字段。</p><textarea rows="${Math.min(6,overlay.importUnrecognized.length+1)}" readonly aria-label="未识别的原文">${esc(overlay.importUnrecognized.join('\n'))}</textarea></details>`:''}
@@ -815,7 +820,7 @@ function yxChapter(button) {
 }
 function detailDialog(){
 
-const r=findRecipe(overlay.id);if(!r)return dialogFrame('配方不存在','可能已删除','<p>请返回工作台。</p>');const f=overlay.factor||1,c=recipeCosts(r,state.prices,f),src=getCover(r),reference=!c.complete,progress=yxLoad();const colors=['#50a88e','#dba452','#d98ba6','#7b9fc9','#a48acb','#6ab7c3'];
+const r=findRecipe(overlay.id);if(!r)return dialogFrame('配方不存在','可能已删除','<p>请返回工作台。</p>');const f=overlay.factor||1,c=recipeCosts(r,state.prices,f),src=getCover(r),reference=!c.complete,progress=yxLoad();const colors=['#3078ff','#ffb437','#ff7e89','#6264da','#a889eb','#29bdcf'];
   return dialogFrame(r.seed?'精选配方':'配方详情','',`<div class="detail-layout${src?"":" yx-text-detail"}${r.ingredients.length?'':' yx-reference'}" data-view="${overlay.section||'ingredients'}"><section class="detail-main"><div class="detail-cover tone-${catTone(r.category)}">${src?`<img src="${esc(src)}" alt="">`:coverPlaceholder(r)}<span class="detail-cat">${esc(r.category)}</span></div><div class="detail-hero-title"><div><h1>${recipeTitleHTML(r.name)}</h1><p>${r.ingredients.length?r.ingredients.length+' 项食材'+(c.groups.length>1?' · '+c.groups.length+' 组':'')+(r.steps.length?' · '+r.steps.length+' 个步骤':' · 备料清单'):r.steps.length+' 条工艺记录'}</p></div><button class="icon-btn detail-favorite ${favored(r.id)?'selected':''}" data-action="favorite" data-id="${r.id}" aria-label="收藏配方" aria-pressed="${favored(r.id)}">${I('heart',24)}</button></div>
   ${yxSections(r)}
   <div class="scaling-card"><div><strong>份量换算</strong><p>${c.units!==null?nspan(c.units,'qty','yield')+esc(r.yieldUnit):'按原配方倍数调整'}</p></div><div class="stepper"><button data-action="factor-minus" aria-label="减少份量">${I('minus',18)}</button><strong id="factorValue">${nspan(f,'qty','factor')}×</strong><button data-action="factor-plus" aria-label="增加份量">${I('plus',18)}</button></div></div>
@@ -853,7 +858,7 @@ function yxSearchStart(){
  const tags=new Map()
  for(const r of (state.recipes.length?state.recipes:sharedRecipes))for(const t of new Set(r.ingredients.map(i=>i.name.trim())))if(t&&t.length<11)tags.set(t,(tags.get(t)||0)+1)
  const terms=[...tags].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([key])=>key)
- return `<section class="yx-quick-search">${terms.length?`<h3>按食材找</h3><div class="yx-hints">${terms.map(t=>`<button data-action="yx-hint" data-term="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
+ return `<section class="yx-quick-search"><div class="seek-art"><h2>想做什么菜？</h2>${scene('find')}</div>${terms.length?`<h3>按食材找</h3><div class="yx-hints">${terms.map(t=>`<button data-action="yx-hint" data-term="${esc(t)}">${esc(t)}</button>`).join('')}</div>`:''}
  <h3>${recent.length?'最近打开':'精选食谱'}</h3>${picks.map(r=>recipeRow(r)).join('')}</section>`
 }
 function searchResults(q){
@@ -867,8 +872,8 @@ function searchResults(q){
 document.addEventListener('submit',e=>{if(e.target.id==='search-cap'){e.preventDefault();$('#globalQuery')?.blur?.()}})
 document.addEventListener('compositionend',e=>{if(e.target.id==='globalQuery')syncSearch(e.target.value)})
 
-function shoppingDialog(){return dialogFrame('采购清单','从配方自动汇总食材，逐项勾选',`<div class="shopping-summary"><strong>${state.shopping.filter(x=>!x.done).length} 项待采购</strong><small>${state.shopping.filter(x=>x.done).length} 项已完成</small></div>${state.shopping.length?state.shopping.map(x=>`<div class="shopping-row ${x.done?'done':''}"><label><input type="checkbox" data-shopping-id="${x.id}" ${x.done?'checked':''}><span class="custom-check">${I('check',17)}</span><span><strong>${esc(x.name)}</strong><small>${displayQty(x.amount)} ${esc(x.unit)}</small></span></label>${iconBtn('close','remove-shopping','删除采购项','data-id="'+x.id+'"')}</div>`).join(''):'<div class="empty-card"><span class="yx-art yx-art-basket yx-basket-empty" aria-hidden="true" style="--yx-art:'+artURL('brand/kitchen-tools')+'"></span><strong>还没有采购项目</strong><p>在配方详情中加入采购清单。</p></div>'}`,state.shopping.length?`${btn('清除已完成','clear-shopping','trash','secondary',state.shopping.some(x=>x.done)?'':'disabled')}${btn('导出清单','export-shopping','download','dark')}`:btn('去挑食谱','go-discover','compass','dark wide'))}
-function historyDialog(){return dialogFrame('价格变动','本地采购价格修改记录',state.priceHistory.length?state.priceHistory.slice(0,60).map(h=>`<div class="history-row"><span class="setting-icon tone-${h.after>h.before?'pink':'mint'}">${I(h.after>h.before?'upRight':'arrowDown',20)}</span><span><strong>${esc(h.name)}</strong><small>${esc(h.at.slice(0,10))} · ${esc(h.unit)}</small></span><div><small>${h.before===null?'新增':money(h.before)}</small><strong>${money(h.after)}</strong></div></div>`).join(''):'<div class="empty-card"><span class="empty-icon">'+I('clock',31)+'</span><strong>尚无价格变动</strong><p>修改采购价后在这里查看记录。</p></div>')}
+function shoppingDialog(){return dialogFrame('采购清单','',`${state.shopping.length?`<div class="shopping-summary">${scene('shop')}<strong>${state.shopping.filter(x=>!x.done).length} 项待采购</strong><small>${state.shopping.filter(x=>x.done).length} 项已完成</small></div>`:''}${state.shopping.length?state.shopping.map(x=>`<div class="shopping-row ${x.done?'done':''}"><label><input type="checkbox" data-shopping-id="${x.id}" ${x.done?'checked':''}><span class="custom-check">${I('check',17)}</span><span><strong>${esc(x.name)}</strong><small>${displayQty(x.amount)} ${esc(x.unit)}</small></span></label>${iconBtn('close','remove-shopping','删除采购项','data-id="'+x.id+'"')}</div>`).join(''):'<div class="empty-card">' + scene('shop') + '<strong>还没有采购项目</strong><p>在配方详情中加入采购清单。</p></div>'}`,state.shopping.length?`${btn('清除已完成','clear-shopping','trash','secondary',state.shopping.some(x=>x.done)?'':'disabled')}${btn('导出清单','export-shopping','download','dark')}`:btn('去挑食谱','go-discover','compass','dark wide'))}
+function historyDialog(){return dialogFrame('价格变动','本地采购价格修改记录',state.priceHistory.length?state.priceHistory.slice(0,60).map(h=>`<div class="history-row"><span class="setting-icon tone-${h.after>h.before?'pink':'mint'}">${I(h.after>h.before?'upRight':'arrowDown',20)}</span><span><strong>${esc(h.name)}</strong><small>${esc(h.at.slice(0,10))} · ${esc(h.unit)}</small></span><div><small>${h.before===null?'新增':money(h.before)}</small><strong>${money(h.after)}</strong></div></div>`).join(''):'<div class="empty-card">'+toolArt('coins')+'<strong>尚无价格变动</strong><p>修改采购价后在这里查看记录。</p></div>')}
 function cookStepCard(step,i,r,prep,f){
  const done=cookDone.has(i)
  return `<article class="cook-step ${prep?'prep-step':''} ${done?'done':''} ${i===cookIndex?'current':''}" data-cook-index="${i}">
@@ -1111,7 +1116,7 @@ function milestoneHistory(){
  const count=state.milestones.length,icons=[...new Set(state.milestones.map(sealIndex))]
  const i=icons[0]??8
  return `<section class="achievement-section">
- <button class="prize-shelf" data-action="milestone-all" style="--studio:${artURL('brand/prize-stage')}">
+ <button class="prize-shelf" data-action="milestone-all">
  <span><strong>${count?'荣誉收藏':'第一枚云仔徽章'}</strong><small>${count?'已点亮 '+icons.length+' / 9 枚徽章':'完成一次制作，点亮徽章'}</small>
  <b>查看收藏 ${I('chevron',14)}</b></span>${sealImg(i)}</button></section>`
 }
@@ -1122,13 +1127,13 @@ function collectionBody(selected){
  const hero=selected??entries[0]?.slot??8
  const count=counts.filter(Boolean).length
  const title=selected==null?'云仔徽章馆':collectionNames[selected]
- return `<div class="case-hero" style="--studio:${artURL('brand/prize-stage')}">
+ return `<div class="case-hero">
  <div><h2>${title}</h2><p>${selected==null?'已点亮 '+count+' / 9 枚':sealRules[hero]}</p>
- <span>${selected==null?'累计制作 '+entries.length+' 次':counts[hero]?'已获得 '+counts[hero]+' 次':'尚未点亮'}</span></div>
+ ${selected==null?`<progress max="${collectionNames.length}" value="${count}" aria-label="已点亮徽章"></progress>`:''}<span>${selected==null?'累计制作 '+entries.length+' 次':counts[hero]?'已获得 '+counts[hero]+' 次':'尚未点亮'}</span></div>
  ${sealImg(hero,selected!=null&&!counts[hero]?'unlit':'')}</div>
  <section class="case-display" aria-label="徽章展柜">${collectionNames.map((name,i)=>`<button data-action="pearl-filter" data-slot="${i}" aria-pressed="${selected===i}" class="${counts[i]?'lit':'locked'}" style="--gem:${sealPalette[i]}" aria-label="${name}，${counts[i]?'获得 '+counts[i]+' 次':sealRules[i]}">
- ${sealImg(i)}<span>${name}</span></button>`).join('')}</section>
- <div class="case-log"><div class="case-caption"><h3>制作记录</h3>${selected!=null?`<button data-action="pearl-filter">全部记录 ${I('chevron',15)}</button>`:''}</div>
+ ${sealImg(i)}<span>${name}</span><small>${counts[i]?'× '+counts[i]:'未点亮'}</small></button>`).join('')}</section>
+ <div class="case-log"><div class="case-caption">${toolArt('award')}<h3>制作记录</h3>${selected!=null?`<button data-action="pearl-filter">全部记录 ${I('chevron',15)}</button>`:''}</div>
  ${rows.length?rows.map(({m,n})=>milestoneEntry(m,n)).join(''):`<p>${selected==null?'做完一道菜，云仔会把你的第一枚徽章放在这里。':sealRules[hero]+'，就能点亮这枚徽章。'}</p>${btn('去挑食谱','go-discover','compass','dark')}`}</div>`
 }
 function milestoneListDialog(){
@@ -1150,7 +1155,7 @@ function milestoneDialog(){
  const total=state.milestones.filter(x=>sealIndex(x)===seal).length
  const particles=Array.from({length:14},(_,i)=>{const a=i*Math.PI/7,d=100+i%3*23;return `<i style="--dx:${Math.round(Math.cos(a)*d)}px;--dy:${Math.round(Math.sin(a)*d)}px;--r:${i*47}deg;--delay:${(i%4)*28}ms;--sz:${i%3===0?6:4}px"></i>`}).join('')
  return `<div class="overlay-backdrop award-overlay" data-action="dismiss">
- <article class="award-card pearl-prize" style="--award-art:${artURL('brand/prize-stage')}" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="award-title">
+ <article class="award-card pearl-prize" style="--award-art:${artURL('brand/orbit')}" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="award-title">
  <span class="award-orbit" aria-hidden="true"><span class="award-orbit-bloom"><span class="award-orbit-halo"></span></span><span class="award-orbit-rim"></span></span>
  <div class="prize-light"><div class="award-particles" aria-hidden="true">${overlay.review?'':particles}</div>${sealImg(seal,'award-medal')}</div>
  <div class="prize-inscription"><div>${collectionNames[seal]}<span></span>${overlay.review?'第 '+index+' 次制作':total===1?'首次点亮':'已获得 '+total+' 次'}</div>
@@ -1170,18 +1175,18 @@ function completeCook(){
 
 function authDialog(){
  const mode=overlay.mode||'signin',signup=mode==='signup',verify=mode==='verify',offline=!SUPABASE_URL||location.protocol==='file:';
- return dialogFrame(verify?'查收验证邮件':signup?'注册云享谱':'欢迎回来','',`<div class="auth-intro"><span class="auth-brand">${asset('brand/yunzai-launch')?`<img src="${asset('brand/yunzai-launch')}" alt="">`:brand()}</span><h2>${verify?'再一步，就可以开始。':signup?'开启你的云端厨房':'登录云享谱账号'}</h2><p>${verify?'若邮箱可用于注册，请打开收到的验证邮件，完成验证后返回登录。': '登录后，在不同设备上查看配方与制作记录。'}</p></div>${offline?`<div class="auth-offline"><p>独立文件中的配方仅保存在本机，不会同步到账号。</p><a class="btn dark wide" href="${NEXT_SITE_URL}" target="_blank" rel="noopener">打开在线版 ${I('upRight',18)}</a></div>`:verify?`<div class="auth-form">${btn('返回登录','auth-mode','arrow','dark wide','data-mode="signin"')}</div>`:`<div class="auth-segment"><button data-action="auth-mode" data-mode="signin" aria-pressed="${!signup}">登录</button><button data-action="auth-mode" data-mode="signup" aria-pressed="${signup}">注册</button></div><form id="authForm" class="auth-form" autocomplete="on"><label class="form-field"><span>邮箱</span><input id="authEmail" type="email" name="email" autocomplete="email" placeholder="your@email.com" required maxlength="254"></label>${signup?`<label class="form-field"><span>昵称（可选）</span><input name="name" maxlength="30" autocomplete="nickname" placeholder="你的称呼"></label>`:''}<label class="form-field"><span>密码</span><span class="password-field"><input id="authPassword" name="password" type="password" autocomplete="${signup?'new-password':'current-password'}" required minlength="${signup?8:1}" placeholder="${signup?'至少 8 位':'输入密码'}"><button type="button" class="password-toggle" data-action="toggle-password" aria-label="显示密码" aria-pressed="false">${I('eye',21)}</button></span></label><label class="remember-session"><input type="checkbox" id="rememberSession" name="remember" ${sessionPersistence()?'checked':''}><span>自动登录</span><small>保持当前设备登录状态</small></label><div class="auth-error" id="authError" role="status">${esc(authProblem)}</div><button class="btn dark wide" type="submit" data-action="auth-submit">${signup?'注册账号':'登录'} ${I('chevron',18)}</button><p class="footnote">${signup?'注册后按邮件提示验证邮箱；已有旧版账号可以直接登录。':'没有账号？切换上方注册。密码只发送给 Supabase 认证服务。'}</p></form>`}`,'','sheet')
+ return dialogFrame(verify?'查收验证邮件':signup?'注册云享谱':'欢迎回来','',`<div class="auth-intro"><span class="auth-brand">${asset('brand/cloud-0')?`<img src="${asset('brand/cloud-0')}" alt="">`:brand()}</span><h2>${verify?'再一步，就可以开始。':signup?'开启你的云端厨房':'登录云享谱账号'}</h2><p>${verify?'若邮箱可用于注册，请打开收到的验证邮件，完成验证后返回登录。': '登录后，在不同设备上查看配方与制作记录。'}</p></div>${offline?`<div class="auth-offline"><p>独立文件中的配方仅保存在本机，不会同步到账号。</p><a class="btn dark wide" href="${NEXT_SITE_URL}" target="_blank" rel="noopener">打开在线版 ${I('upRight',18)}</a></div>`:verify?`<div class="auth-form">${btn('返回登录','auth-mode','arrow','dark wide','data-mode="signin"')}</div>`:`<div class="auth-segment"><button data-action="auth-mode" data-mode="signin" aria-pressed="${!signup}">登录</button><button data-action="auth-mode" data-mode="signup" aria-pressed="${signup}">注册</button></div><form id="authForm" class="auth-form" autocomplete="on"><label class="form-field"><span>邮箱</span><input id="authEmail" type="email" name="email" autocomplete="email" placeholder="your@email.com" required maxlength="254"></label>${signup?`<label class="form-field"><span>昵称（可选）</span><input name="name" maxlength="30" autocomplete="nickname" placeholder="你的称呼"></label>`:''}<label class="form-field"><span>密码</span><span class="password-field"><input id="authPassword" name="password" type="password" autocomplete="${signup?'new-password':'current-password'}" required minlength="${signup?8:1}" placeholder="${signup?'至少 8 位':'输入密码'}"><button type="button" class="password-toggle" data-action="toggle-password" aria-label="显示密码" aria-pressed="false">${I('eye',21)}</button></span></label><label class="remember-session"><input type="checkbox" id="rememberSession" name="remember" ${sessionPersistence()?'checked':''}><span>自动登录</span><small>保持当前设备登录状态</small></label><div class="auth-error" id="authError" role="status">${esc(authProblem)}</div><button class="btn dark wide" type="submit" data-action="auth-submit">${signup?'注册账号':'登录'} ${I('chevron',18)}</button><p class="footnote">${signup?'注册后按邮件提示验证邮箱；已有旧版账号可以直接登录。':'没有账号？切换上方注册。密码只发送给 Supabase 认证服务。'}</p></form>`}`,'','sheet')
 }
 function accountDialog(){
  if(!activeUser)return authDialog();
  return dialogFrame('账号中心','云端空间',`<div class="account-dialog-profile"><span class="avatar">${avatarHTML()}</span><div><h2>${esc(userName())}</h2><p>${esc(activeUser.email||'已登录')}</p></div></div>${accountSyncCard()}${settingRow('edit','编辑资料','更换昵称和头像','edit-profile')}${settingRow('download','导出备份','保存此账号当前数据','backup')}${settingRow('logout','退出登录','保留未同步的本机缓存','auth-logout')}`)
 }
 function profileDialog(){
- const choices=[['yunzai','云仔'],['hero','烘焙'],['explore','灵感'],['launch','你好'],['initial','姓名']];
- return dialogFrame('编辑个人资料',activeUser?'资料保存在独立账号空间':'本机访客资料',`<div class="avatar-editor"><span class="avatar profile-preview">${avatarSrc()?`<img src="${esc(avatarSrc())}" alt="">`:avatarHTML()}</span><label class="text-link avatar-upload-label">${I('camera',18)} 上传照片<input id="profileAvatarUpload" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><div class="avatar-choices">${choices.map(([value,label])=>{const key=({yunzai:'brand/app-icon',hero:'brand/yunzai-hero',explore:'brand/yunzai-explore',launch:'brand/yunzai-launch'})[value];return `<button class="avatar-choice ${profileAvatarDraft===value?'chosen':''}" data-action="avatar-choice" data-avatar="${value}" aria-label="${label}" aria-pressed="${profileAvatarDraft===value}">${key&&asset(key)?`<img src="${asset(key)}" alt="">`:I('user',23)}</button>`}).join('')}</div></div><label class="form-field"><span>昵称</span><input id="profileName" value="${esc(state.profile.name)}" maxlength="30" placeholder="你希望被怎样称呼"></label>`,btn('保存资料','save-profile','check','dark wide'))
+ const choices=[['yunzai','云仔'],['hero','读谱'],['explore','灵感'],['launch','探索'],['initial','姓名']];
+ return dialogFrame('编辑个人资料',activeUser?'资料保存在独立账号空间':'本机访客资料',`<div class="avatar-editor"><span class="avatar profile-preview">${avatarSrc()?`<img src="${esc(avatarSrc())}" alt="">`:avatarHTML()}</span><label class="text-link avatar-upload-label">${I('camera',18)} 上传照片<input id="profileAvatarUpload" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><div class="avatar-choices">${choices.map(([value,label])=>{const key=({yunzai:'brand/atelier',hero:'brand/cloud-1',explore:'brand/cloud-2',launch:'brand/cloud-4'})[value];return `<button class="avatar-choice ${profileAvatarDraft===value?'chosen':''}" data-action="avatar-choice" data-avatar="${value}" aria-label="${label}" aria-pressed="${profileAvatarDraft===value}">${key&&asset(key)?`<img src="${asset(key)}" alt="">`:I('user',23)}</button>`}).join('')}</div></div><label class="form-field"><span>昵称</span><input id="profileName" value="${esc(state.profile.name)}" maxlength="30" placeholder="你希望被怎样称呼"></label>`,btn('保存资料','save-profile','check','dark wide'))
 }
 function updateAvatarDraft(value){
- profileAvatarDraft=validAvatar(value);const src=profileAvatarDraft.startsWith('data:')?profileAvatarDraft:asset(({yunzai:'brand/app-icon',hero:'brand/yunzai-hero',explore:'brand/yunzai-explore',launch:'brand/yunzai-launch'})[profileAvatarDraft]||'');const prev=modal.querySelector('.profile-preview');if(prev)prev.innerHTML=src?`<img src="${esc(src)}" alt="">`:I('user',32);
+ profileAvatarDraft=validAvatar(value);const src=profileAvatarDraft.startsWith('data:')?profileAvatarDraft:asset(({yunzai:'brand/atelier',hero:'brand/cloud-1',explore:'brand/cloud-2',launch:'brand/cloud-4'})[profileAvatarDraft]||'');const prev=modal.querySelector('.profile-preview');if(prev)prev.innerHTML=src?`<img src="${esc(src)}" alt="">`:I('user',32);
  for(const b of modal.querySelectorAll('.avatar-choice')){const set=b.dataset.avatar===profileAvatarDraft;b.classList.toggle('chosen',set);b.setAttribute('aria-pressed',String(set))}
 }
 async function uploadProfileAvatar(file){
@@ -1215,10 +1220,10 @@ function otherDialog(){switch(overlay.type){
  case 'auth':return authDialog();
  case 'account':return accountDialog();
  case 'milestone-all':return milestoneListDialog();
- case 'about':return dialogFrame('关于云享谱','你的专属食谱工作台',`<div class="about-card">${brand()}<h2>云享谱</h2><p>记录配方，算清成本。让下厨成为更自在的一件事。</p></div><div class="detail-info"><div><span>数据</span><strong>访客本机 · 云账号独立隔离</strong></div><div><span>原材料参考价</span><strong>${activePriceCount()} 种参考材料</strong></div><div><span>精选配方</span><strong>${sharedRecipes.length} 份</strong></div><div><span>网络</span><strong>${location.protocol==='file:'?'本机预览':navigator.onLine?'已联网':'离线'}</strong></div></div>`);
- case 'install':return dialogFrame('添加到主屏幕','像 App 一样使用云享谱',`<div class="choice-row static"><span class="choice-icon tone-mint">${I('download',27)}</span><span><strong>浏览器安装</strong><small>Chrome / Edge：地址栏安装图标或菜单里的安装应用。</small></span></div><div class="choice-row static"><span class="choice-icon tone-pink">${I('share',27)}</span><span><strong>iPhone / iPad</strong><small>用 Safari 打开 HTTPS 地址，分享 → 添加到主屏幕。</small></span></div><p class="footnote">独立 HTML 文件可直接打开；浏览器 PWA 安装需要 localhost 或 HTTPS。备份可在设备间导入。</p>`,installPrompt?btn('安装应用','do-install','download','dark wide'):'');
- case 'backup-import':return dialogFrame('导入数据','确认合并到当前工作区',`<div class="import-hero">${I('file',27)}<h3>已识别 ${overlay.backup.recipes.length} 份配方</h3><p>另包含 ${overlay.backup.prices.length} 条价格记录。</p></div>${overlay.backup.prices.length?`<label class="check-label"><input id="includePrices" type="checkbox"><span>同时合并价格库（更新同名材料）</span></label>`:''}<p class="footnote">重复配方会按内容合并；收藏、采购和制作里程碑随备份恢复。勾选后才更新同名价格。</p>`,btn('确认导入','confirm-import','download','dark wide'));
- case 'confirm':return dialogFrame(overlay.title,'请确认',`<div class="confirm-body"><span class="empty-icon pink">${I('info',28)}</span><p>${esc(overlay.message)}</p></div>`,`${btn('取消','close','', 'secondary')}${btn(overlay.label||'确认','confirm-action','check',overlay.danger?'danger-solid':'dark')}`);
+ case 'about':return dialogFrame('关于云享谱','你的专属食谱工作台',`<div class="about-card">${scene('kitchen')}<h2>云享谱</h2><p>记录配方，算清每一餐的成本。</p></div><div class="detail-info"><div><span>数据</span><strong>访客本机 · 云账号独立隔离</strong></div><div><span>原材料参考价</span><strong>${activePriceCount()} 种参考材料</strong></div><div><span>精选配方</span><strong>${sharedRecipes.length} 份</strong></div><div><span>网络</span><strong>${location.protocol==='file:'?'本机预览':navigator.onLine?'已联网':'离线'}</strong></div></div>`);
+ case 'install':return dialogFrame('添加到主屏幕','像 App 一样使用云享谱',`<div class="choice-row static">${toolArt('cloud')}<span><strong>浏览器安装</strong><small>在 Chrome 或 Edge 菜单中选择“安装应用”。</small></span></div><div class="choice-row static"><img class="install-mark" src="${brandIcon}" alt=""><span><strong>iPhone / iPad</strong><small>在 Safari 的分享菜单中选择“添加到主屏幕”。</small></span></div><p class="footnote">安装后可从桌面打开云享谱。配方可以通过账号同步或导出备份。</p>`,installPrompt?btn('安装应用','do-install','download','dark wide'):'');
+ case 'backup-import':return dialogFrame('导入数据','确认合并到当前工作区',`<div class="import-hero">${toolArt('file')}<h3>已识别 ${overlay.backup.recipes.length} 份配方</h3><p>另包含 ${overlay.backup.prices.length} 条价格记录。</p></div>${overlay.backup.prices.length?`<label class="check-label"><input id="includePrices" type="checkbox"><span>同时合并价格库（更新同名材料）</span></label>`:''}<p class="footnote">重复配方会按内容合并；收藏、采购和制作里程碑随备份恢复。勾选后才更新同名价格。</p>`,btn('确认导入','confirm-import','download','dark wide'));
+ case 'confirm':return dialogFrame(overlay.title,'请确认',`<div class="confirm-body"><span class="empty-icon pink">${I(overlay.danger?'trash':'info',28)}</span><p>${esc(overlay.message)}</p></div>`,`${btn('取消','close','', 'secondary')}${btn(overlay.label||'确认','confirm-action','check',overlay.danger?'danger-solid':'dark')}`);
  default:return dialogFrame('云享谱','','<p>暂无内容</p>')
  }}
 function renderOverlay(force=false){
