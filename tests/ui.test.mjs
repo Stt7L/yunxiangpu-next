@@ -16,7 +16,7 @@ test('独立 HTML 真实脚本初始化和五个页面模板',()=>{
  const h=harness();assert.match(h.el('#app').innerHTML,/今日推荐/);assert.match(h.el('#app').innerHTML,/智能导入/);assert.match(h.el('#app').innerHTML,/制作记录/);assert.doesNotMatch(h.el('#app').innerHTML,/制作计划/);
  for(const [page,title] of [['recipes','我的厨房'],['prices','原材料价格库'],['discover','共享精选'],['me','我的空间'],['home','今日推荐']]){
   h.run("openPage("+JSON.stringify(page)+")");assert.ok(h.el('#app').innerHTML.includes(title));assert.match(h.el('#app').innerHTML,/class="mobile-nav"/);assert.match(h.el('#app').innerHTML,/class="yx-links"/);
-  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,247);
+  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,438);
   if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,94)
  }
 });
@@ -135,7 +135,7 @@ test('登录后我的空间仅有一个直接编辑资料入口',()=>{const h=ha
 test('各分类使用食材图标并保留矢量回退，访客灰灯与已登录绿灯独立于同步状态',()=>{
  const h=harness();const ids=JSON.parse(h.run('JSON.stringify(Object.values(categoryArt).map(([icon])=>icon))'));assert.equal(ids.length,14);assert.equal(h.run('new Set(Object.values(INGREDIENT_ICON_PATHS)).size'),14);
  for(const icon of ids)assert.ok(h.run('INGREDIENT_ICON_PATHS['+JSON.stringify(icon)+']'));
- h.run("openPage('prices')");const prices=h.el('#app').innerHTML;assert.equal((prices.match(/class="price-icon ingredient-icon[^"]*"[^>]*><i [^>]*class="(?:aq-food|yx-art yx-art-basket)"/g)||[]).length,247);assert.doesNotMatch(prices,/atlas-icon|ingredient-icons/);
+ h.run("openPage('prices')");const prices=h.el('#app').innerHTML;assert.equal((prices.match(/class="price-icon ingredient-icon[^"]*"[^>]*><i [^>]*class="(?:aq-food|yx-art yx-art-basket)"/g)||[]).length,438);assert.doesNotMatch(prices,/atlas-icon|ingredient-icons/);
  h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot guest[^>]*><\/span>访客空间/);assert.match(h.el('#app').innerHTML,/guest-avatar-art yx-art yx-art-me/);
  h.run("activeUser={id:'qa-member',email:'test@example.invalid'};cloudSync={phase:'setup'};openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>云享谱会员/);assert.match(h.el('#app').innerHTML,/sync-dot warning/);
  h.run("sharedReady=true;sharedAdmin=true;openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>管理员/);

@@ -70,3 +70,19 @@ test('分组配方在云端工作区再加载时保留组名、行及用量',asy
  assert.ok(a.w.edit(snapshot));assert.equal(await a.w.flush(),true);a.w.detach();const b=setup(a.transport,makeStorage());await b.w.attach(uidA);
  assert.deepEqual(b.state.recipes[0].ingredients.map(x=>[x.group,x.name,x.amount]),[['面团','糖','30'],['奶酪酱','糖','15']]);b.w.detach();
 });
+
+test('读取旧云端账本自动补价，保留别名及自定价格，读取本身不写回',async()=>{
+ const a=setup(),snapshot=defaultState();
+ snapshot.prices=snapshot.prices.slice(0,247);
+ snapshot.priceCatalogRevision=4;
+ snapshot.prices.push({name:'香草棒',unit:'支',unitPrice:7,kind:'piece'});
+ a.transport.rows.set(uidA.id,{snapshot,revision:3});
+ await a.w.attach(uidA);
+ assert.equal(a.state.priceCatalogRevision,5);
+ assert.equal(a.state.prices.find(p=>p.name==='香草棒').unitPrice,7);
+ assert.equal(a.state.prices.some(p=>p.name==='香草荚'),false);
+ assert.ok(a.state.prices.some(p=>p.name==='熟冬笋'));
+ assert.equal(a.transport.rows.get(uidA.id).snapshot.priceCatalogRevision,4);
+ assert.equal(a.transport.rows.get(uidA.id).revision,3);
+ a.w.detach();
+});

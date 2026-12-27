@@ -102,7 +102,7 @@ test('新版入口、离线缓存与九枚实际贴图配套',()=>{
  const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
  const core=JSON.parse(read('sw.js').match(/const CORE=(\[.*?\]);/)[1].replaceAll("'",'"'))
  for(const file of core)assert.ok(existsSync(new URL('../'+file.split('?')[0],import.meta.url)),file)
- assert.ok(core.includes('./src/table.js?v=38'))
+ assert.ok(core.includes('./src/table.js?v=39'))
  for(let i=61;i<=96;i++)assert.ok(core.includes('./public/covers/RecipeCover'+i+'.webp'))
  assert.ok(core.includes('./src/gestures.js?v=38'))
  assert.ok(core.includes('./src/kitchen.js?v=38'))
@@ -110,7 +110,7 @@ test('新版入口、离线缓存与九枚实际贴图配套',()=>{
  for(const name of ['foil-azure','orbit','orbit-wide','orbit-back','atelier',...Array.from({length:6},(_,i)=>'cloud-'+i),...Array.from({length:9},(_,i)=>'utensil-'+i)])
    assert.ok(core.includes('./public/brand/'+name+'.webp'),name)
  for(const entry of ['studio.css','app.js','assets.js']){
-   const url='./src/'+entry+'?v=38'
+   const url='./src/'+entry+'?v='+(entry==='assets.js'?38:39)
    assert.ok(core.includes(url))
    assert.ok(entry==='assets.js'?read('src/app.js').includes('./assets.js?v=38'):read('index.html').includes(url))
  }

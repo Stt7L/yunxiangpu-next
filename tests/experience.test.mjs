@@ -22,7 +22,7 @@ test('新版首页包含一道推荐、四个入口和独立的抽取入口',()=
  assert.match(view,/新建配方 智能导入 价格库 采购清单 我的厨房档案/);assert.match(view,/灵感卡包/)
  assert.equal(h.run('yxTools()').match(/data-action="shopping"/g).length,1)
  assert.equal(h.run('yxSlideList().length'),5)
- assert.equal(h.run('state.prices.length'),247);assert.equal(h.run('sharedRecipes.length'),94)
+ assert.equal(h.run('state.prices.length'),438);assert.equal(h.run('sharedRecipes.length'),94)
 })
 test('访客厨房、昵称问候与编辑个人资料',()=>{
  const h=harness();press(h,'go-recipes');assert.match(main(h),/记下第一道拿手菜/)
@@ -42,7 +42,7 @@ test('文字示例可以解析、保存、分组、重开、算价与汇总采�
  const h=harness();press(h,'open-text-import');press(h,'yx-sample');press(h,'parse-text')
  assert.equal(h.run("draft.name"),'雪山奶酪包');assert.equal(h.run('draft.ingredients.length'),10);assert.equal(h.run('draft.steps.length'),0)
  assert.equal(h.run('groupIngredients(draft.ingredients).map(x=>x.name+":"+x.entries.length).join(",")'),'雪山奶酪包:7,奶酪酱:3')
- await press(h,'save-recipe');assert.match(dialog(h),/奶酪酱/);assert.match(dialog(h),/14\.22/);assert.match(dialog(h),/开始备料/)
+ await press(h,'save-recipe');assert.match(dialog(h),/奶酪酱/);assert.match(dialog(h),/总成本 ¥14\.38/);assert.match(dialog(h),/酵母 干酵母 3 克\(g\) ¥0\.16/);assert.match(dialog(h),/开始备料/)
  assert.equal(h.run("getCover(state.recipes[0])||''"),'')
  assert.ok(h.saved.has('yunxiangpu.next.v1'));assert.ok(!h.saved.has('yunxiangpu.ui-v33-demo'))
  const h2=harness(h.saved);assert.equal(h2.run('state.recipes.length'),1);assert.match(main(h2),/雪山奶酪包/)
@@ -90,7 +90,7 @@ test('复查五个页面、离线资源、导航与价格分类',()=>{
    h.run("openPage("+JSON.stringify(page)+")");const body=h.el('#app').innerHTML;assert.ok(main(h).includes(title))
    assert.equal((body.match(/class="brand-button"/g)||[]).length,1)
    assert.equal((body.match(/class="nav-item/g)||[]).length,8)
-   if(page==='prices'){assert.equal((body.match(/class="price-card"/g)||[]).length,247);assert.equal(new Set([...body.matchAll(/data-category-icon="([^"]+)"/g)].map(x=>x[1])).size,14)}
+   if(page==='prices'){assert.equal((body.match(/class="price-card"/g)||[]).length,438);assert.equal(new Set([...body.matchAll(/data-category-icon="([^"]+)"/g)].map(x=>x[1])).size,14)}
    if(page==='discover'){assert.equal((body.match(/class="recipe-card"/g)||[]).length,94);assert.ok(!body.includes('data-action="shared-create"'))}
  }
  assert.ok(!/<script[^>]*src=|<link[^>]*href=.*\.css/.test(html))
@@ -221,7 +221,7 @@ test('价格搜索与采购筛选返回原始索引，带来源的修改仍可�
  assert.equal(h.run('priceRows()[0].i'),h.run("state.prices.findIndex(p=>p.name==='纯牛奶')"))
  assert.equal(h.run('priceRows().length'),1)
  assert.notEqual(h.run("priceSlot('蛋奶类','鸡蛋')"),h.run("priceSlot('蛋奶类','纯牛奶')"))
- press(h,'aq-all');assert.equal(h.run('priceRows().length'),247)
+ press(h,'aq-all');assert.equal(h.run('priceRows().length'),438)
 })
 test('目录复用时不能缓存过期单价，重名与改名保持原有匹配逻辑',()=>{
  const h=harness()
@@ -394,4 +394,24 @@ test('首页推荐连续轮播不重复渲染，新增菜品可搜索、抽取�
  assert.equal(h.run('overlay.q'),'干炒牛河')
  press(h,'close')
  assert.equal(h.run('yxHeroIndex'),2)
+})
+
+test('成本页展示全部材料和待确认原因，别名可从价格库及首页查到',()=>{
+ const h=harness();
+ press(h,'detail','seed_61');
+ assert.equal((h.el('#overlay').innerHTML.match(/class="bar-row"/g)||[]).length,16);
+ assert.match(dialog(h),/生抽 · 腌料/);
+ assert.match(dialog(h),/生抽 · 碗汁/);
+ assert.match(dialog(h),/饮用水 ＜0.1% ＜¥0.01/);
+ press(h,'close');press(h,'detail','seed_04');
+ assert.match(dialog(h),/待确认 · 1 项 面粉 每包净含量待确认/);
+ press(h,'close');press(h,'detail','seed_55');
+ assert.match(dialog(h),/待确认 · 1 项 有夹心 请确认夹心材料/);
+ press(h,'close');press(h,'go-prices');
+ h.run("query.prices='醪糟'");
+ assert.equal(h.run('priceRows()[0].p.name'),'酒酿');
+ assert.equal(h.run("query.prices='香草棒';priceRows()[0].p.name"),'香草荚');
+ assert.match(h.run("searchResults('干葱头')"),/红葱头/);
+ assert.equal(h.run("costText(recipeCosts({ingredients:[{name:'缺价',amount:2,unit:'g'}]},state.prices))"),'—');
+ assert.equal(h.run("costText(recipeCosts({ingredients:[{name:'手填免费',amount:2,unit:'g',override:0}]},state.prices))"),'¥0.00');
 })
