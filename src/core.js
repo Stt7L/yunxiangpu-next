@@ -1,7 +1,8 @@
+import { TABLE_RECIPES, TABLE_PRICES } from './table.js?v=38';
 import { PRICE_SEEDS, RAW_RECIPES, ALIASES } from './seed-data.js';
 
 export const STORAGE_KEY = 'yunxiangpu.next.v1';
-export const CATEGORIES = ['蛋糕','饼干','面包','慕斯','塔类','酱料','饮品','布丁','冰淇淋','其他'];
+export const CATEGORIES = ['家常菜','主食','汤羹','甜品','蛋糕','饼干','面包','慕斯','塔类','酱料','饮品','布丁','冰淇淋','其他'];
 export const UNITS = ['克(g)','千克(kg)','毫升(ml)','升(L)','个','枚','只','块','片','包','袋','盒','瓶','杯','汤匙','茶匙','勺','根','颗','滴','斤','两','毫克','适量'];
 const PIECES = new Set(['个','枚','只','颗']);
 export const clone = x => JSON.parse(JSON.stringify(x));
@@ -63,9 +64,9 @@ export function normalizeRecipe(raw, opts={}){
   const safeCover=String(raw.cover??raw.image??'');
   return {id:safeId(opts.id||raw.id),name,category:String(raw.category??raw.c??'其他').slice(0,28),cover:opts.seed?'seed:'+raw.coverId:(/^data:image\/(?:png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(safeCover)||/^seed:\d+$/.test(safeCover)?safeCover:''),ingredients:groupIngredients(list.filter(x=>x&&x.name)).flatMap(g=>g.entries.map(e=>e.row)),steps,note:String(raw.note??raw.notes??''),source:String(raw.source??raw.sourceUrl??''),yieldCount:qty(raw.yieldCount??raw.servings??raw.yield)||'',yieldUnit:String(raw.yieldUnit||'份').slice(0,10),packaging:Math.max(0,num(raw.packaging)),loss:Math.min(100,Math.max(0,num(raw.loss))),sellingPrice:qty(raw.sellingPrice)??'',createdAt:String(raw.createdAt||new Date().toISOString()),updatedAt:String(raw.updatedAt||new Date().toISOString()),...(opts.seed?{seed:true}:{})};
 }
-export const SEEDS=RAW_RECIPES.map(r=>normalizeRecipe(r,{id:r.id,seed:true})).filter(Boolean);
+export const SEEDS=[...RAW_RECIPES,...TABLE_RECIPES].map(r=>normalizeRecipe(r,{id:r.id,seed:true})).filter(Boolean);
 // Additional exact equivalents, using existing, editable reference prices.
-const EXTRA_ALIASES={'高粉':'高筋面粉','高筋粉':'高筋面粉','低筋粉':'低筋面粉','中筋粉':'中筋面粉','咸蛋黄':'咸蛋黄（生腌）','糖霜':'糖霜/糖粉','酸奶':'酸奶（安慕希）','芝士片':'芝士片（安佳）','咖啡粉':'咖啡粉（速溶）','抹茶粉':'抹茶粉（烘焙级）','巧克力':'巧克力（烘焙）','花生油':'花生油（一级压榨）','大豆油':'大豆油（一级）','南瓜粉':'南瓜粉（烘焙）','核桃':'核桃仁','奶粉':'全脂奶粉','纯开心果酱':'开心果酱','开心果膏':'开心果酱','开心果仁碎':'开心果碎','碎开心果仁':'开心果碎','开心果碎仁':'开心果碎','黄柠檬汁':'柠檬汁','浓缩柠檬汁':'柠檬汁','西西里柠檬汁':'柠檬汁'};
+const EXTRA_ALIASES={'牛腱子肉':'牛腱','圣女果':'小番茄','樱桃番茄':'小番茄','瑶柱':'干贝','松花蛋':'皮蛋','香芋':'芋头','泡椒':'泡辣椒','板栗仁':'栗子仁','去骨去皮鸡腿肉':'去骨鸡腿肉','阳江豆豉':'豆豉','饮用水':'食水','猪里脊':'猪肉（里脊）','牛里脊':'牛肉（牛里脊）','干木耳':'黑木耳（干）','四季豆':'豆角（四季豆）','蒜蓉辣椒酱':'辣椒酱（蒜蓉）','速溶咖啡粉':'咖啡粉（速溶）','高粉':'高筋面粉','高筋粉':'高筋面粉','低筋粉':'低筋面粉','中筋粉':'中筋面粉','咸蛋黄':'咸蛋黄（生腌）','糖霜':'糖霜/糖粉','酸奶':'酸奶（安慕希）','芝士片':'芝士片（安佳）','咖啡粉':'咖啡粉（速溶）','抹茶粉':'抹茶粉（烘焙级）','巧克力':'巧克力（烘焙）','花生油':'花生油（一级压榨）','大豆油':'大豆油（一级）','南瓜粉':'南瓜粉（烘焙）','核桃':'核桃仁','奶粉':'全脂奶粉','纯开心果酱':'开心果酱','开心果膏':'开心果酱','开心果仁碎':'开心果碎','碎开心果仁':'开心果碎','开心果碎仁':'开心果碎','黄柠檬汁':'柠檬汁','浓缩柠檬汁':'柠檬汁','西西里柠檬汁':'柠檬汁'};
 const ALL_PRICE_ALIASES={...ALIASES,...EXTRA_ALIASES};
 const PRICE_ALIAS_KEYS=new Map(Object.entries(ALL_PRICE_ALIASES).map(([alias,target])=>[norm(alias),norm(target)]));
 const priceNameKey=name=>norm(name).replace(/(?:\(烘焙用\)|\(烘焙专用\)|\(食用\))$/,'');
@@ -77,8 +78,8 @@ const CATALOG_V3_ADDITIONS=[
  {name:'开心果碎',group:'坚果果干',kind:'weight',unit:'千克(kg)',unitPrice:100,yuanPerKg:100,spec:'去壳果仁碎，批发参考',source:'惠农网供应商挂牌价（伊朗开心果仁半片/碎）https://www.cnhnb.com/homepage/183785666/ （参考非实时）',origin:'伊朗',updatedAt:'2026-12-02'},
  {name:'柠檬汁',group:'酱料调味',kind:'weight',unit:'升(L)',unitPrice:40,yuanPerKg:null,spec:'瓶装200ml/8元；滴量估算1滴≈0.05ml',source:'广联晶晶烘焙原料店挂牌价 https://detail.youzan.com/show/goods?alias=26u9dqfqic5vh （参考非实时）',origin:'意大利',updatedAt:'2026-12-02'}
 ];
-const PRICE_CATALOG_REVISION=3;
-const REFERENCE_PRICE_ADDITIONS=[...CATALOG_V2_ADDITIONS,...CATALOG_V3_ADDITIONS];
+const PRICE_CATALOG_REVISION=4;
+const REFERENCE_PRICE_ADDITIONS=[...CATALOG_V2_ADDITIONS,...CATALOG_V3_ADDITIONS,...TABLE_PRICES];
 // The index owns positions, never prices. Reuse it when the names are unchanged,
 // including after a user edits an amount or replaces a product at the same position.
 const catalogCache=new WeakMap()
@@ -349,7 +350,7 @@ export function sanitizeState(raw){
   const base=defaultState();if(!raw||typeof raw!=='object')return base;
   const recipes=Array.isArray(raw.recipes)?raw.recipes.map(x=>normalizeRecipe(x)).filter(Boolean):[];
   const ps=Array.isArray(raw.prices)?raw.prices.map(normalizePrice).filter(Boolean):[];
-  if(ps.length){const revision=num(raw.priceCatalogRevision,1),additions=[...(revision<2?CATALOG_V2_ADDITIONS:[]),...(revision<3?CATALOG_V3_ADDITIONS:[])];
+  if(ps.length){const revision=num(raw.priceCatalogRevision,1),additions=[...(revision<2?CATALOG_V2_ADDITIONS:[]),...(revision<3?CATALOG_V3_ADDITIONS:[]),...(revision<4?TABLE_PRICES:[])];
    for(const p of additions)if(!lookupPrice(p.name,ps))ps.push(clone(p));
   }
   return {...base,recipes,milestones:normalizeMilestones(raw.milestones),prices:ps.length?ps:base.prices,favorites:Array.isArray(raw.favorites)?raw.favorites.filter(x=>typeof x==='string'):[],recent:Array.isArray(raw.recent)?raw.recent.filter(x=>typeof x==='string').slice(0,20):[],shopping:Array.isArray(raw.shopping)?raw.shopping.filter(x=>x&&x.name).map(x=>({id:safeId(x.id),name:String(x.name),unit:unitName(x.unit),amount:Math.max(0,num(x.amount)),done:!!x.done})):[],plans:Array.isArray(raw.plans)?raw.plans.filter(x=>x&&typeof x.recipeId==='string').map(x=>({id:safeId(x.id),recipeId:safeId(x.recipeId),factor:Math.min(20,Math.max(.5,num(x.factor,1)))})):[],categories:Array.isArray(raw.categories)?raw.categories.filter(x=>typeof x==='string'):[],priceHistory:Array.isArray(raw.priceHistory)?raw.priceHistory.slice(0,200):[],profile:{name:String(raw.profile?.name||'').slice(0,30),avatar:validAvatar(raw.profile?.avatar)},draft:raw.draft&&typeof raw.draft==='object'?raw.draft:null};

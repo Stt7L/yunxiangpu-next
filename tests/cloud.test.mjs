@@ -56,8 +56,8 @@ test('会话持久化可选，关闭自动登录只在当前标签存储令牌',
 test('共享覆盖记录可增删改，同一个 ID 删除不恢复静态种子；随机池无重复',async()=>{
  const {SEEDS}=await import('../src/core.js');const {mergeSharedCatalog,randomFeatured}=await import('../src/cloud.js');
  const a=SEEDS[0],b=SEEDS[1],rows=[{recipe_id:a.id,deleted:true,recipe:null},{recipe_id:b.id,recipe:{...b,name:'更新后的共享配方'},deleted:false},{recipe_id:'new_shared',recipe:{...a,id:'new_shared',name:'添加的共享配方'},deleted:false}];
- const list=mergeSharedCatalog(SEEDS,rows);assert.equal(list.length,58);assert.equal(list.some(r=>r.id===a.id),false);assert.equal(list.find(r=>r.id===b.id).name,'更新后的共享配方');assert.equal(list.find(r=>r.id==='new_shared').seed,true);
- assert.equal(new Set(randomFeatured(list,12).map(r=>r.id)).size,12);assert.equal(SEEDS.length,58);
+ const list=mergeSharedCatalog(SEEDS,rows);assert.equal(list.length,94);assert.equal(list.some(r=>r.id===a.id),false);assert.equal(list.find(r=>r.id===b.id).name,'更新后的共享配方');assert.equal(list.find(r=>r.id==='new_shared').seed,true);
+ assert.equal(new Set(randomFeatured(list,12).map(r=>r.id)).size,12);assert.equal(SEEDS.length,94);
 });
 test('共享 SQL：真实 auth.uid 与已验证邮箱校验，普通用户只有读权限',async()=>{
  const sql=fs.readFileSync(new URL('../supabase/migrations/202612010002_yunxiangpu_next_shared_recipes.sql',import.meta.url),'utf8');

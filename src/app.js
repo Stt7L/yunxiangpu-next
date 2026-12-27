@@ -1,12 +1,12 @@
-import { kitchenFlavor,tasteSummary,collectionNames,earnedSeal,clockLimit,clockSeconds,clockText,stepClocks } from './kitchen.js?v=37';
-import { bindGlassDock,bindTastePull,guardTouchZoom } from './gestures.js?v=37';
-import { ASSETS } from './assets.js?v=37.1';
+import { kitchenFlavor,tasteSummary,collectionNames,earnedSeal,clockLimit,clockSeconds,clockText,stepClocks } from './kitchen.js?v=38';
+import { bindGlassDock,bindTastePull,guardTouchZoom } from './gestures.js?v=38';
+import { ASSETS } from './assets.js?v=38';
 import { ICON_PATHS, INGREDIENT_ICON_PATHS } from './icons.js?v=19';
 import { motionAllowed, playMotion, cancelMotion, spring, revealIn, stopReveal, prepareImages, numberSnapshot, animateNumbers, animateValue } from './motion.js';
-import { CloudWorkspace, createCloudClient, supabaseTransport, chooseSessionPersistence, sessionPersistence, sharedTransport, mergeSharedCatalog } from './cloud.js?v=37';
-import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=37';
+import { CloudWorkspace, createCloudClient, supabaseTransport, chooseSessionPersistence, sessionPersistence, sharedTransport, mergeSharedCatalog } from './cloud.js?v=38';
+import { drawRecipePack, bindPackInteractions, bindPackTear, playPackReveal } from './pack.js?v=38';
 import { NEXT_SITE_URL, SUPABASE_URL } from './cloud-config.js';
-import { SEEDS, CATEGORIES, UNITS, defaultState, validAvatar, clone, id, norm, num, qty, unitName, money, moneyRange, displayQty, freshRecipe, freshIngredient, groupIngredients, ingredientGroupName, normalizeRecipe, lookupPrice, itemUnitPrice, ingredientCost, recipeCosts, parseRecipeText, quantityRange, normalizeOCRRecipeText, formatIngredientAmount, normalizePrice, readState, writeState, backupState, parseBackup, mergeBackup, addToShopping } from './core.js?v=37';
+import { SEEDS, CATEGORIES, UNITS, defaultState, validAvatar, clone, id, norm, num, qty, unitName, money, moneyRange, displayQty, freshRecipe, freshIngredient, groupIngredients, ingredientGroupName, normalizeRecipe, lookupPrice, itemUnitPrice, ingredientCost, recipeCosts, parseRecipeText, quantityRange, normalizeOCRRecipeText, formatIngredientAmount, normalizePrice, readState, writeState, backupState, parseBackup, mergeBackup, addToShopping } from './core.js?v=38';
 
 const $ = (s,ctx=document)=>ctx.querySelector(s);
 const app=$('#app'), modal=$('#overlay'), toastEl=$('#toast');
@@ -289,23 +289,55 @@ window.addEventListener('pagehide',yxRegister)
 document.addEventListener('visibilitychange',yxRegister)
 
 
-function yxDraftReady(){
- const d=state.draft
+function yxDraftReady(d=state.draft){
  return !!(d&&(d.name?.trim()||d.ingredients?.some(x=>x.name?.trim())||d.steps?.length||d.note||d.cover||d.source||d.review?.length))
+}
+function rememberEditor(){
+ if(sharedEditor||!draft||overlay?.type!=='editor')return
+ // Opening an empty editor must not replace a recoverable draft.
+ if(!yxDraftReady(draft)&&state.draft?.id!==draft.id)return
+ state.draft=clone(draft)
+ persist(false)
+}
+function draftRow(body){
+ return `<div class="draft-row">${body}<button class="discard-draft" type="button" data-action="discard-draft" aria-label="删除草稿" title="删除草稿">${I('trash',18)}</button></div>`
+}
+function discardDraft(){
+ if(sharedEditor)return
+ const editing=overlay?.type==='editor',creating=overlay?.type==='create'
+ const editingDraft=editing?draft:state.draft
+ if(!editingDraft)return
+ const returnTo=editing||creating?{...overlay,offset:modal.querySelector('.dialog-scroll')?.scrollTop}:null
+ clearTimeout(draftTimer)
+ const before=state.draft
+ if(editing&&(!before||before.id===editingDraft.id))rememberEditor()
+ const target=state.draft
+ confirmAction('删除草稿？','将丢弃「'+(editingDraft.name||'未命名配方')+'」的未保存内容，已保存的配方会保留。',()=>{
+  if(state.draft!==target){toast('草稿已变化，请重新确认','warn');closeOverlay();renderMain();return}
+  if(!editing||target?.id===editingDraft.id){
+   state.draft=null
+   if(!persist()){state.draft=target;return}
+  }
+  clearTimeout(draftTimer);draft=null
+  renderMain()
+  if(creating)makeOverlay('create');else closeOverlay()
+  toast('草稿已删除')
+ },'删除草稿',true)
+ overlay.returnTo=returnTo
 }
 function yxDraft(){
  if(!yxDraftReady())return ''
  const d=state.draft,ct=(d.ingredients||[]).filter(i=>i.name).length
- return `<button class="yx-draft" data-action="resume-draft">${I('edit',19)}<span><strong>${esc(d.name||'未命名配方')}</strong><small>草稿 · ${ct} 项食材</small></span><b>继续编辑</b>${I('chevron',16)}</button>`
+ return draftRow(`<button class="yx-draft" data-action="resume-draft">${I('edit',19)}<span><strong>${esc(d.name||'未命名配方')}</strong><small>草稿 · ${ct} 项食材</small></span><b>继续编辑</b>${I('chevron',16)}</button>`)
 }
 function yxGroup(r){
  if(!r.ingredients.length)return '工艺表'
  if(!r.steps.length||/面糊|配比|比例|时间表|用料|塔皮|蛋液|表面|奶油$|酱$/.test(r.name))return '配比'
  return '食谱'
 }
-const yxOrder=[48,18,55,46,39,15,43,21,60,23,24,19,28,44,45,22,58,16,42,47];
+const yxOrder=[48,61,82,71,79,74,83,73,18,70,94,67,80,62,55,88,86,76,69,72,46,95,77,63,39,84,89,75,85,66,15,68,87,64,81,65,78,96,90,91,92,93,43,21,60,23,24,19,28,44,45,22,58,16,42,47];
 const yxShared=()=>{
- const at=r=>{const rank=yxOrder.indexOf(Number(r.id.split('_')[1]));return rank<0?yxOrder.length:rank}
+ const at=r=>{const rank=r.id.startsWith('seed_')?yxOrder.indexOf(Number(r.id.split('_')[1])):-1;return rank<0?yxOrder.length:rank}
  return sharedRecipes.slice().sort((a,b)=>at(a)-at(b))
 }
 let yxHeroIndex=0,yxFilter='全部';
@@ -317,44 +349,125 @@ function yxHero(){
  const arr=yxSlideList(),n=arr.length
  if(!n)return `<button class="yx-draft" data-action="open-text-import">${I('book',22)}导入一份食谱</button>`
  yxHeroIndex=(yxHeroIndex%n+n)%n
- const r=arr[yxHeroIndex]
  return `<div class="daily-title"><h2>今日推荐</h2><button class="mint-next" data-action="yx-next">换一份 ${I('chevron',14)}</button></div>
-   <button class="yx-story" data-action="detail" data-id="${esc(r.id)}" aria-label="查看${esc(r.name)}">
+   <div class="daily-window"><div class="daily-reel">${arr.map((r,index)=>{
+    const pos=(index-yxHeroIndex+n)%n
+    return `<button class="yx-story" data-action="detail" data-id="${esc(r.id)}" ${pos?'inert aria-hidden="true"':'aria-label="查看'+esc(r.name)+'"'} style="left:${(pos>n/2?pos-n:pos)*100}%">
     <span class="story-info"><strong>${esc(r.name)}</strong>
     <small>${esc(r.category)} · ${r.ingredients.length} 项食材 · ${r.steps.length} 步</small>
     <b>查看做法 ${I('chevron',13)}</b></span>
-    <span class="recipe-cover story-photo"><img src="${esc(getCover(r))}" alt="" fetchpriority="high" draggable="false"></span>
-   </button>
+    <span class="recipe-cover story-photo"><img src="${esc(getCover(r))}" alt="" fetchpriority="${pos?'auto':'high'}" draggable="false"></span>
+   </button>`
+   }).join('')}</div></div>
    <div class="daily-dots" aria-label="切换推荐">
     ${arr.map((k,i)=>`<button aria-label="第 ${i+1} 份，${esc(k.name)}" data-action="yx-slide" data-index="${i}" aria-pressed="${i===yxHeroIndex}"><i></i></button>`).join('')}
    </div>`
 }
 function yxChangeSlide(i){
- const node=app.querySelector('.yx-spotlight');if(!node)return
- const focus=document.activeElement
- const action=focus?.dataset?.action,idx=focus?.dataset?.index
- const previous=yxSlideList()[yxHeroIndex]
- yxHeroIndex=i;node.innerHTML=yxHero()
- const current=yxSlideList()[yxHeroIndex]
- if(previous&&current&&previous.id!==current.id){
-   const entry=Array.from(app.querySelectorAll('.yx-section .recipe-grid .card-main')).find(b=>b.dataset.id===current.id)
-   if(entry){const card=entry.closest('article');if(card)card.outerHTML=recipeCard(previous)}
- }
- if(focus?.dataset&&['yx-next','yx-prev','yx-slide'].includes(action))node.querySelector('[data-action="'+action+'"]'+(idx!=null?'[data-index="'+idx+'"]':''))?.focus({preventScroll:true})
- playMotion(node.querySelector('.yx-story'),[{opacity:.73},{opacity:1}],{duration:240})
+ const arr=yxSlideList(),n=arr.length
+ if(n<2)return
+ yxHeroIndex=(i+n)%n
+ const stage=app.querySelector('.daily-window')
+ stage?.slideTo?.(yxHeroIndex)
 }
-let yxStart=null
-app.addEventListener?.('touchcancel',()=>{yxStart=null},{passive:true})
-app.addEventListener?.('touchstart',ev=>{
- const hit=ev.target.closest('.yx-story')
- yxStart=!hit||ev.touches.length!==1?null:ev.touches[0]
-},{passive:true})
-app.addEventListener?.('touchend',ev=>{
- const old=yxStart;yxStart=null
- if(!old||!ev.changedTouches.length)return
- const t=ev.changedTouches[0],x=t.clientX-old.clientX,y=t.clientY-old.clientY
- if(Math.abs(x)>45&&Math.abs(x)>Math.abs(y)*1.6)yxChangeSlide(yxHeroIndex+(x<0?1:-1))
-},{passive:true})
+// All slides stay decoded and attached. Only the track moves during a gesture.
+// After settling, recycle *positions* outside the crop, never the visible image.
+function bindDaily(root){
+ const box=root?.querySelector?.('.daily-window'),track=box?.firstElementChild
+ if(!track||track.children.length<2)return
+ const slides=[...track.children],n=slides.length,dots=root.querySelectorAll('.daily-dots button')
+ let active=yxHeroIndex,destination=active,touch=null,anim=null,offset=0,block=0
+ const shift=x=>'translate3d('+x+'%,0,0)'
+ function arrange(dir=1){
+  track.style.transform='none'
+  slides.forEach((el,i)=>{
+   const p=(i-active+n)%n
+   el.style.left=100*(n===2&&p?dir:p>n/2?p-n:p)+'%'
+   el.inert=!!p
+   el.setAttribute('aria-hidden',String(!!p))
+   if(!p)el.setAttribute('aria-label','查看'+el.querySelector('strong').textContent)
+  })
+ }
+ function stop(){
+  if(!anim)return
+  anim.cancel();anim=null
+  active=destination;offset=0;arrange()
+ }
+ box.slideTo=i=>{
+  // A fast series of dot taps only queues its last destination. Never swap a
+  // partly visible slide while the compositor is still moving the previous one.
+  if(anim||touch)return
+  destination=i
+  const step=i===active?0:((i-active+n)%n<=n/2?1:-1)
+  if(n===2&&step&&offset>0)slides[i].style.left='-100%'
+  const dir=n===2&&offset>0?-1:step
+  if(step&&parseFloat(slides[i].style.left)!==dir*100){
+   const near=slides[(active+dir+n)%n]
+   near.style.left=slides[i].style.left;slides[i].style.left=dir*100+'%'
+  }
+  dots.forEach((el,j)=>el.setAttribute('aria-pressed',String(j===i)))
+  if(!motionAllowed()||!track.animate){active=i;offset=0;arrange();return}
+  const from=offset;offset=0
+  anim=track.animate([{transform:shift(from)},{transform:shift(-dir*100)}],{duration:Math.min(350,165+Math.abs(dir*100+from)*1.82),easing:'cubic-bezier(.2,.75,.22,1)',fill:'forwards'})
+  const a=anim
+  a.onfinish=()=>{
+   if(anim!==a)return
+   stop()
+   if(active!==yxHeroIndex)box.slideTo(yxHeroIndex)
+  }
+ }
+ box.addEventListener('pointerdown',e=>{
+  if(touch||e.button!==0||!e.isPrimary)return
+  if(anim){
+   const percent=(track.getBoundingClientRect().left-box.getBoundingClientRect().left)/box.clientWidth*100
+   const w=parseFloat(slides[destination].style.left),old=active
+   yxHeroIndex=destination
+   stop();offset=percent+w
+   // On a non-adjacent dot jump the old picture still occupies the trailing edge.
+   const side=-Math.sign(w),behind=slides.find(el=>parseFloat(el.style.left)===side*100)
+   if(w&&behind&&behind!==slides[old]){
+    behind.style.left=slides[old].style.left;slides[old].style.left=side*100+'%'
+   }else if(n===2&&w)slides[old].style.left=side*100+'%'
+   track.style.transform=shift(offset)
+  }
+  block=0
+  touch={id:e.pointerId,x:e.clientX,y:e.clientY,width:box.clientWidth,at:e.timeStamp,start:offset}
+ })
+ box.addEventListener('pointermove',e=>{
+  if(touch?.id!==e.pointerId)return
+  const dx=e.clientX-touch.x,dy=e.clientY-touch.y
+  if(!touch.drag){
+   if(Math.max(Math.abs(dx),Math.abs(dy))<5)return
+   if(Math.abs(dx)<Math.abs(dy)){end(e,true);return}
+   touch.drag=true;box.setPointerCapture?.(e.pointerId)
+  }
+  offset=Math.min(100,Math.max(-100,touch.start+dx/touch.width*100))
+  if(n===2)slides[1-active].style.left=offset>0?'-100%':'100%'
+  track.style.transform=shift(offset)
+ })
+ function end(e,cancel){
+  if(touch?.id!==e.pointerId)return
+  const t=touch;touch=null
+  if(!t.drag&&!offset){if(active!==yxHeroIndex)box.slideTo(yxHeroIndex);return}
+  block=performance.now()+350
+  const fast=Math.abs(e.clientX-t.x)>18&&e.timeStamp-t.at<225
+  const next=!cancel&&t.drag&&(Math.abs(offset)>21||fast)
+  yxChangeSlide(active-(next?Math.sign(offset):0))
+ }
+ for(const event of ['pointerup','pointercancel','lostpointercapture','pointerleave'])box.addEventListener(event,e=>{
+  if(event==='pointerleave'&&touch?.drag)return
+  end(e,event!=='pointerup')
+ })
+ box.addEventListener('click',e=>{if(anim||e.detail&&performance.now()<block){e.preventDefault();e.stopPropagation()}},true)
+ box.addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+  e.preventDefault();if(anim)return
+  yxChangeSlide(active+(e.key==='ArrowRight'?1:-1))
+  const focus=()=>slides[yxHeroIndex].focus({preventScroll:true})
+  if(anim)anim.finished.then(focus,()=>{});else focus()
+ })
+}
+
 function yxTools(){
  const tools=[['create','新建配方','create'],['spark','智能导入','open-text-import'],['coins','价格库','go-prices'],['basket','采购清单','shopping']]
  return `<div class="shortcuts" role="group" aria-label="常用工具">${tools.map(([ic,name,act])=>`<button data-action="${act}">${toolArt(ic)}<span>${name}</span>${act==='shopping'&&state.shopping.some(row=>!row.done)?'<b aria-label="有待买食材"></b>':''}</button>`).join('')}</div>`
@@ -388,9 +501,9 @@ function home(){
  const recent=state.recent.map(findRecipe).filter(Boolean).slice(0,4)
  const user=state.profile?.name||activeUser?.user_metadata?.display_name||(activeUser?'朋友':'')
  const story=yxHero()
- const current=yxSlideList()[yxHeroIndex];const featured=yxShared().filter(r=>r.id!==current?.id&&yxGroup(r)==='食谱')
- const picks=featured.filter(r=>['seed_55','seed_46','seed_43','seed_39','seed_18','seed_23','seed_60','seed_21','seed_15','seed_42'].includes(r.id))
- const more=[...picks,...featured.filter(r=>!picks.includes(r))].slice(0,8)
+ const recommended=new Set(yxSlideList().map(r=>r.id))
+ const featured=yxShared().filter(r=>!recommended.has(r.id)&&yxGroup(r)==='食谱')
+ const more=featured.filter(r=>getCover(r)).slice(0,8)
  return `<div class="mint-dashboard start">
    <div class="start-stack"><section class="salute">${user?`<h1 class="yx-hello">${esc(homeDaypart(new Date().getHours()))}，<span>${esc(user)}</span></h1>`:'<h1>今天，吃点什么？</h1>'}
     <button data-action="go-discover">逛逛共享库 ${I('chevron',15)}</button>${scene('kitchen')}
@@ -528,7 +641,7 @@ function profileTaste(){
  <span>我的口味</span>${I('chevron',13)}</button>
  <div class="taste-cloud" id="taste-cloud" aria-hidden="true">
  <div class="taste-parade" aria-hidden="true">
- ${secondary.slice(0,10).map((slot,i)=>`<span class="taste-dot taste-${i}">${sticker(slot)}</span>`).join('')}
+ ${[...secondary,...secondary.slice(0,5)].slice(0,16).map((slot,i)=>`<span class="taste-dot taste-${i}">${sticker(slot)}</span>`).join('')}
  <div class="taste-main">${winner?sticker(winner.food):`<img src="${asset('brand/cloud-1')}" alt="">`}</div>
  </div><strong title="${esc(tied.map(r=>r.name+' × '+r.count).join('、'))}">${esc(title)}</strong></div>
  </div>`
@@ -536,6 +649,7 @@ function profileTaste(){
 function bindWorkspace(main){
  document.documentElement?.classList?.toggle('profile-top',page==='me')
  document.querySelector('meta[name="theme-color"]')?.setAttribute?.('content',page==='me'?'#90caff':'#b5d8ff')
+ if(page==='home')bindDaily(main)
  if(page==='me')releasePull=bindTastePull(main)
  bindGlassDock(app.querySelector('.mobile-nav'),p=>{if(p!==page)openPage(p)})
 }
@@ -576,9 +690,9 @@ function closeOverlay(restore=true){
   const inFlight=restore&&overlay?.type==='detail'&&aqFlight?.back
   if(!inFlight)aqFinishFlight()
   if(ocrTask)cancelOCR();
-  if(!overlay)return;if(overlay.type==='editor'&&draft&&!sharedEditor){state.draft=clone(draft);persist(false)}if(overlay.type==='editor'){clearTimeout(draftTimer);sharedEditor=false}const refreshHome=(page==='home'||page==='recipes')&&['detail','cook','editor','milestone','shopping','pack'].includes(overlay.type);if(overlay.type==='cook'){unbindClock?.();yxStoreCook();stopTimer()}
+  if(!overlay)return;rememberEditor();if(overlay.type==='editor'){clearTimeout(draftTimer);sharedEditor=false}const refreshHome=(page==='home'||page==='recipes')&&['detail','cook','editor','milestone','shopping','pack'].includes(overlay.type);if(overlay.type==='cook'){unbindClock?.();yxStoreCook();stopTimer()}
   const closing=modal.querySelector('.overlay-backdrop'),dialog=modal.querySelector('.dialog,.award-card')
-  const wasDetail=overlay.type==='detail'||overlay.type==='globalSearch'
+  const search=overlay.type==='globalSearch',wasDetail=overlay.type==='detail'||search
   const mark=overlay.type==='detail'&&restore&&aqOrigin&&aqOrigin.rid===overlay.id&&!aqOrigin.fromPack?aqOrigin:null
   const reverse=mark&&aqBounds(mark.cover)&&(modal.querySelector('.dialog-scroll')?.scrollTop||0)<6
   const focus=lastFocus,priorTop=mark?.anchorTop??mark?.button.getBoundingClientRect().top
@@ -593,10 +707,16 @@ function closeOverlay(restore=true){
    else if(mark&&reverse)aqRestoreTile(mark,priorTop)
   }
   if(closing?.style)closing.style.pointerEvents='none'
+  if(search&&restore&&searchTransition(true,clear))return
   if(reverse&&inFlight){inFlight(clear);return}
   if(inFlight)aqFinishFlight()
   if(reverse&&aqMorph(mark.cover,true,clear))return
-  const animation=playMotion(closing,[{opacity:1},{opacity:0}],{duration:165,fill:'forwards'})
+  const animation=playMotion(closing,[{opacity:1},{opacity:0}],{duration:wasDetail?245:165,fill:'forwards'})
+  if(mark&&!reverse&&dialog){
+   const a=aqBounds(mark.cover),p=aqBounds(dialog)
+   if(a&&p){dialog.style.transformOrigin=(a.left+a.width/2-p.left)+'px '+(a.top+a.height/2-p.top)+'px'
+    playMotion(dialog,[{transform:'scale(1)'},{transform:'scale(.9)'}],{duration:245,fill:'forwards'})}
+  }
   if(animation){if(dialog?.matches?.('.sheet'))playMotion(dialog,[{transform:'none'},{transform:'translateY(22px)'}],{duration:165});animation.finished.then(clear,()=>{})}else clear()
 }
 function dialogFrame(title,sub,body,foot='',mode='sheet',right='',extra=''){
@@ -605,7 +725,7 @@ function dialogFrame(title,sub,body,foot='',mode='sheet',right='',extra=''){
 function choice(icon,title,desc,action,tone='mint'){return `<button class="choice-row" data-action="${action}"><span class="choice-icon tone-${tone}">${I(icon,26)}</span><span><strong>${title}</strong><small>${desc}</small></span>${I('chevron',20)}</button>`}
 const canReadPhotos=()=>location.protocol!=='file:'
 function createDialog(){
- const resume=yxDraftReady()?`<button class="aq-restore" data-action="resume-draft">${toolArt('create')}<span><small>继续上次草稿</small><strong>${esc(state.draft.name||'未命名配方')}</strong></span>${I('chevron',18)}</button>`:''
+ const resume=yxDraftReady()?draftRow(`<button class="aq-restore" data-action="resume-draft">${toolArt('create')}<span><small>继续上次草稿</small><strong>${esc(state.draft.name||'未命名配方')}</strong></span>${I('chevron',18)}</button>`):''
  return dialogFrame('新建配方','',`${resume}<div class="aq-ways">
  <button data-action="open-text-import">${toolArt('spark')}<strong>智能导入</strong><small>${canReadPhotos()?'粘贴文字或识别图片':'粘贴文字，自动整理'}</small>${I('upRight',18)}</button>
  <button data-action="manual-create">${toolArt('create')}<strong>手动创建</strong><small>从空白配方开始</small>${I('upRight',18)}</button>
@@ -776,8 +896,8 @@ function editorDialog(){const c=recipeCosts(draft,state.prices);const src=getCov
   ${overlay.importUnrecognized?.length?`<details class="form-card"><summary><strong>待核对原文 · ${overlay.importUnrecognized.length} 行</strong></summary><p class="footnote">这些内容未能明确识别，没有填入备注。可自行复制到相应字段。</p><textarea rows="${Math.min(6,overlay.importUnrecognized.length+1)}" readonly aria-label="未识别的原文">${esc(overlay.importUnrecognized.join('\n'))}</textarea></details>`:''}
   <div class="form-card advanced-card"><div class="form-section-title"><h3>成本补充</h3></div><div class="two-fields">${field('包装总成本（元）','packaging',draft.packaging,'0','number','min="0" step="any"')}${field('损耗加成（%）','loss',draft.loss,'0','number','min="0" max="100" step="any"')}</div>${field('单份预期售价（元）','sellingPrice',draft.sellingPrice,'选填','number','min="0" step="any"')}<p class="field-hint">损耗为食材成本的额外加成，不含人工、房租等费用。</p></div>
   <div class="form-card"><label class="form-field"><span>备注</span><textarea data-draft="note" rows="3" placeholder="口味、保存方法、注意事项">${esc(draft.note)}</textarea></label>${field('灵感来源链接','source',draft.source,'https://…','url')}</div></section>
-  <aside class="editor-aside"><div class="cost-editor-card"><span class="eyebrow">COST PREVIEW</span><h3>实时成本</h3><div class="live-cost" id="editorCost">${costText(c)}</div><p id="editorMissing">${costExplanation(c)}</p><div class="cost-split"><span>出品单位成本</span><strong id="editorUnitCost">${unitCostText(c)}</strong></div><div class="cost-split"><span>参考毛利率</span><strong id="editorMargin">${percentRange(c)}</strong></div></div></aside></div>`,`<div class="footer-cost"><span id="editorCostLabel">${c.complete?(c.hasRange?'预估成本区间':'预估总成本'):'已知成本'}</span><strong id="editorFooterCost">${costText(c)}</strong></div>${btn(sharedEditor?'发布共享配方':'保存配方','save-recipe','check','dark save-button')}`,'screen')}
-function updateDraftCost(){if(!draft||overlay?.type!=='editor')return;const c=recipeCosts(draft,state.prices);for(const k of ['editorCost','editorFooterCost']){const e=document.getElementById(k);if(!e)continue;const previous=e.textContent;if(c.hasRange||previous.includes('–')||previous.includes('＜')){cancelMotion(e);e.textContent=costText(c);e.dataset.currentValue=String(c.total)}else animateValue(e,c.total,money,Number(e.dataset.currentValue??previous.replace(/[^0-9.-]/g,'')))}$('#editorCostLabel').textContent=c.complete?(c.hasRange?'预估成本区间':'预估总成本'):'已知成本';$('#editorMissing').textContent=costExplanation(c);$('#editorUnitCost').textContent=unitCostText(c);$('#editorMargin').textContent=percentRange(c);for(const item of draft.ingredients){const el=modal.querySelector('[data-ing-status="'+item.id+'"]');if(el)el.innerHTML=ingredientStatus(item,draft)}for(const [i,g] of draftIngredientGroups().entries()){const sum=modal.querySelector('[data-group-cost="'+i+'"]');if(sum)sum.textContent=groupSubtotal(c.groups.find(x=>x.name===g.name))}clearTimeout(draftTimer);if(!sharedEditor)draftTimer=setTimeout(()=>{if(!draft||sharedEditor)return;state.draft=clone(draft);persist(false)},450)}
+  <aside class="editor-aside"><div class="cost-editor-card"><span class="eyebrow">COST PREVIEW</span><h3>实时成本</h3><div class="live-cost" id="editorCost">${costText(c)}</div><p id="editorMissing">${costExplanation(c)}</p><div class="cost-split"><span>出品单位成本</span><strong id="editorUnitCost">${unitCostText(c)}</strong></div><div class="cost-split"><span>参考毛利率</span><strong id="editorMargin">${percentRange(c)}</strong></div></div></aside></div>`,`<div class="footer-cost"><span id="editorCostLabel">${c.complete?(c.hasRange?'预估成本区间':'预估总成本'):'已知成本'}</span><strong id="editorFooterCost">${costText(c)}</strong></div>${btn(sharedEditor?'发布共享配方':'保存配方','save-recipe','check','dark save-button')}`,'screen',sharedEditor?'':`<button type="button" data-action="discard-draft" class="discard-draft" aria-label="删除草稿" title="删除草稿">${I('trash',18)}</button>`)}
+function updateDraftCost(){if(!draft||overlay?.type!=='editor')return;const c=recipeCosts(draft,state.prices);for(const k of ['editorCost','editorFooterCost']){const e=document.getElementById(k);if(!e)continue;const previous=e.textContent;if(c.hasRange||previous.includes('–')||previous.includes('＜')){cancelMotion(e);e.textContent=costText(c);e.dataset.currentValue=String(c.total)}else animateValue(e,c.total,money,Number(e.dataset.currentValue??previous.replace(/[^0-9.-]/g,'')))}$('#editorCostLabel').textContent=c.complete?(c.hasRange?'预估成本区间':'预估总成本'):'已知成本';$('#editorMissing').textContent=costExplanation(c);$('#editorUnitCost').textContent=unitCostText(c);$('#editorMargin').textContent=percentRange(c);for(const item of draft.ingredients){const el=modal.querySelector('[data-ing-status="'+item.id+'"]');if(el)el.innerHTML=ingredientStatus(item,draft)}for(const [i,g] of draftIngredientGroups().entries()){const sum=modal.querySelector('[data-group-cost="'+i+'"]');if(sum)sum.textContent=groupSubtotal(c.groups.find(x=>x.name===g.name))}clearTimeout(draftTimer);if(!sharedEditor)draftTimer=setTimeout(rememberEditor,450)}
 
 function mintDock(){
  const scroller=modal.querySelector('.dialog-scroll')
@@ -818,6 +938,12 @@ function yxChapter(button) {
  const content=root.querySelector(key==='steps'?'.yx-method':key==='cost'?'.cost-panel':'.yx-ingredient-panel')
  playMotion(content,[{opacity:.45,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:165})
 }
+function recipeAttribution(r){
+ if(!r.seed)return '原文链接'
+ const hosts={'hk.lkk.com':'李锦记','www.elderly.gov.hk':'香港卫生署 · 四季食谱','www.chp.gov.hk':'香港卫生防护中心','kepu.wjw.gz.gov.cn':'广州健康科普','kfzy.hncourt.gov.cn':'开封法院网 · 美食随笔','www.xiachufang.com':'下厨房','www.christinesrecipes.com':'基丝汀简易食谱'}
+ const host=r.source.match(/^https:\/\/([^/]+)\//)?.[1]
+ return Object.hasOwn(hosts,host)?'改编参考 · '+hosts[host]:'原文链接'
+}
 function detailDialog(){
 
 const r=findRecipe(overlay.id);if(!r)return dialogFrame('配方不存在','可能已删除','<p>请返回工作台。</p>');const f=overlay.factor||1,c=recipeCosts(r,state.prices,f),src=getCover(r),reference=!c.complete,progress=yxLoad();const colors=['#3078ff','#ffb437','#ff7e89','#6264da','#a889eb','#29bdcf'];
@@ -826,16 +952,59 @@ const r=findRecipe(overlay.id);if(!r)return dialogFrame('配方不存在','可�
   <div class="scaling-card"><div><strong>份量换算</strong><p>${c.units!==null?nspan(c.units,'qty','yield')+esc(r.yieldUnit):'按原配方倍数调整'}</p></div><div class="stepper"><button data-action="factor-minus" aria-label="减少份量">${I('minus',18)}</button><strong id="factorValue">${nspan(f,'qty','factor')}×</strong><button data-action="factor-plus" aria-label="增加份量">${I('plus',18)}</button></div></div>
   <div class="detail-section yx-ingredient-panel"><div class="section-head"><h2>食材清单</h2><button class="text-link" data-action="add-shopping" data-id="${r.id}">${I('shopping',17)} 加采购清单</button></div><div class="ingredient-list">${ingredientDetailGroups(c,f)}</div>${c.missing.length?'<p class="footnote cost-help">待补项目不能按零元计算。包、袋等规格或可选用量请确认实际净重/单价。 <button class="text-link" data-action="edit-recipe" data-id="'+r.id+'">'+(r.seed?'另存并补录':'补录规格/单价')+' '+I('chevron',14)+'</button></p>':''}</div>
   <div class="detail-section yx-method"><div class="section-head"><h2>${r.ingredients.length?'制作步骤':'工艺记录'}</h2></div>${r.steps.length?`<ol class="steps-list">${r.steps.map((s,i)=>`<li><span>${String(i+1).padStart(2,'0')}</span><p>${esc(s)}</p></li>`).join('')}</ol>`:'<p class="footnote">这份配方只记录了用料。点「开始备料」可以逐项勾选。</p>'}</div>
-  ${r.note&&!(r.seed&&/^第\d+图$/.test(r.note))?`<div class="detail-section yx-notes"><h2>${r.seed&&/^总重/.test(r.note)?'原配方记录':'制作笔记'}</h2><p class="recipe-note">${esc(r.note)}</p></div>`:''}${/^https?:\/\//i.test(r.source)?`<div class="detail-section"><a class="source-link" href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">${I('link',18)} 原文链接 ${I('upRight',14)}</a></div>`:''}</section>
+  ${r.note&&!(r.seed&&/^第\d+图$/.test(r.note))?`<div class="detail-section yx-notes"><h2>${r.seed&&/^总重/.test(r.note)?'原配方记录':'制作笔记'}</h2><p class="recipe-note">${esc(r.note)}</p></div>`:''}${/^https?:\/\//i.test(r.source)?`<div class="detail-section"><a class="source-link" href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">${I('link',18)} ${recipeAttribution(r)} ${I('upRight',14)}</a></div>`:''}</section>
   <aside class="detail-aside"><div class="cost-panel"><div class="cost-top"><span class="eyebrow">COST ANALYSIS</span><span class="cost-icon">${I('calc',24)}</span></div><span class="cost-label">${reference?'已知食材及补充成本':c.hasRange?'预估成本区间':'预估总成本'}</span><div class="cost-number">${totalCostHTML(c,'total')}</div><span class="cost-note ${reference?'warning':''}">${reference?(c.rows.length?'有 '+c.missing.length+' 项待确认价格或规格，仅统计已知成本':'尚未填写食材，无法核算完整成本'):c.hasRange||c.approximate?costExplanation(c):'按当前价格库估算'}</span>${c.complete&&(c.perUnit!=null||!['—',''].includes(percentRange(c)))?`<div class="cost-metrics">${c.perUnit!=null?`<div><small>单份成本</small><strong>${unitCostText(c)}</strong></div>`:''}${!['—',''].includes(percentRange(c))?`<div><small>毛利率</small><strong>${percentRange(c)}</strong></div>`:''}</div>`:''}<div class="cost-breakdown"><h3>${c.hasRange?'食材占比 · 按成本下限':reference?'已计价食材占比':'食材占比'}</h3>${c.rows.filter(x=>x.cost!==null).sort((a,b)=>b.cost-a.cost).slice(0,6).map((x,i)=>{const share=c.raw>0?x.cost/c.raw*100:0;return `<div class="bar-row"><div><span><i class="bar-dot" style="background:${colors[i%6]}"></i>${esc(x.name)}</span><span class="bar-values"><small>${share.toFixed(1)}%</small><strong>${moneyRange(x.cost,x.costMax)}</strong></span></div><span class="bar-track" role="img" aria-label="${esc(x.name)}占已计价食材成本 ${share.toFixed(1)}%"><i style="width:${share}%;background:${colors[i%6]}"></i></span></div>`}).join('')||'<p class="footnote">暂无已知成本。</p>'}${c.loss||c.packaging?`<div class="cost-split"><span>损耗及包装</span><strong>${moneyRange(c.loss+c.packaging,c.lossMax+c.packaging)}</strong></div>`:''}</div></div></aside></div>`,`<div class="footer-cost"><span>${reference?'已知成本':c.hasRange?'成本区间':'总成本'}</span><strong>${totalCostHTML(c,'footer-total')}</strong></div>${btn(canCook(r)?(progress?.id===r.id&&progress.factor===f?'继续制作':!r.ingredients.length?'分步查看':ingredientMode(r)?'开始备料':'开始制作'):r.seed?'保存到我的配方':'补充配方',canCook(r)?'cook':r.seed?'copy-recipe':'edit-recipe',canCook(r)?'play':r.seed?'copy':'edit','dark save-button','data-id="'+r.id+'"')}`,'screen',detailMenu(r))}
 function detailMenu(r){const key='data-id="'+r.id+'"';return `<details class="detail-menu"><summary class="icon-btn" aria-label="更多配方操作">${I('more',22)}</summary><div class="detail-menu-pop" role="group" aria-label="配方操作">${btn(r.seed?'保存到我的配方':'编辑配方',r.seed?'copy-recipe':'edit-recipe',r.seed?'copy':'edit','menu-action',key)}${btn('分享配方文本','share-recipe','share','menu-action',key)}${btn('导出此配方','export-recipe','download','menu-action',key)}${!r.seed?btn('删除配方','delete-recipe','trash','menu-action danger',key):mayManageShared()?btn('编辑共享配方','shared-edit','edit','menu-action',key)+btn('删除共享配方','shared-delete','trash','menu-action danger',key):''}</div></details>`}
 function priceDetailDialog(){const i=overlay.index,p=state.prices[i];if(!p)return dialogFrame('材料不存在','','<p>请返回价格库。</p>');const related=state.recipes.filter(r=>r.ingredients.some(x=>lookupPrice(x.name,state.prices,r)?.name===p.name));return dialogFrame(p.name,p.group,`<div class="price-detail-hero aq-price-detail">${priceArt(p.group,35,p.name)}<div><small>当前单价</small><strong>¥${displayQty(p.unitPrice)}</strong><span>/ ${esc(p.unit)}</span></div></div><div class="detail-info"><div><span>采购规格</span><strong>${esc(p.spec||'未填写')}</strong></div><div><span>来源</span><strong>${esc(p.source||'未填写')}</strong></div><div><span>产地</span><strong>${esc(p.origin||'未填写')}</strong></div><div><span>更新时间</span><strong>${esc(p.updatedAt||'未填写')}</strong></div><div><span>关联个人配方</span><strong>${related.length} 份</strong></div></div><p class="footnote">修改采购价格后，个人配方的相关成本会实时重新计算。</p>${related.length?related.map(recipeRow).join(''):''}`,`${btn('编辑价格','edit-price','edit','dark wide','data-index="'+i+'"')}`)}
 function priceFormDialog(){const p=priceEditIndex>=0?state.prices[priceEditIndex]:null;return dialogFrame(p?'编辑采购价格':'添加原材料价格','填写真实采购价，自动换算为单位价格',`<form id="priceForm" class="price-form"><label class="form-field"><span>材料名称 *</span><input name="name" required value="${esc(p?.name||'')}" placeholder="例如：低筋面粉"></label><label class="form-field"><span>分类</span><input name="group" value="${esc(p?.group||'自定义')}" list="priceGroups" placeholder="材料分类"><datalist id="priceGroups">${[...new Set(state.prices.map(x=>x.group))].map(g=>`<option value="${esc(g)}"></option>`).join('')}</datalist></label><div class="two-fields"><label class="form-field"><span>采购总价（元）*</span><input name="total" required type="number" min="0" step="any" value="${p?.unitPrice??''}" inputmode="decimal"></label><label class="form-field"><span>采购数量 *</span><input name="quantity" required type="number" min="0.001" step="any" value="1" inputmode="decimal"></label></div><label class="form-field"><span>采购单位</span><select name="unit">${unitOptions(p?.unit||'千克(kg)')}</select></label><div class="price-preview"><span>换算单价</span><strong id="pricePreview">${p?money(p.unitPrice):'—'}</strong></div><label class="form-field"><span>规格（选填）</span><input name="spec" value="${esc(p?.spec||'')}" placeholder="例如：500g/袋"></label><label class="form-field"><span>备注 / 供应商</span><input name="source" value="${esc(p?.source||'自定义采购价格')}"></label></form>${p?`<button class="text-link danger-text" data-action="delete-price" data-index="${priceEditIndex}">${I('trash',17)} 删除该价格记录</button>`:''}`,`${btn('保存价格','save-price','check','dark wide')}`)}
+// Keep the input itself alive and focused. Match the real header rect, including
+// safe-area inset, desktop margins and any condensed state of the sticky header.
+function searchTransition(back,complete){
+ const button=app.querySelector('.yx-search'),field=modal.querySelector('.search-well')
+ const layer=modal.querySelector('.search-layer'),cap=modal.querySelector('.search-cap')
+ const panel=modal.querySelector('.pearl-search')
+ if(back&&field?.returnToSearchBar){
+  field.returnToSearchBar(complete)
+  return true
+ }
+ if(!field?.animate||!motionAllowed()||!aqBounds(button)||!panel)return false
+ const a=button.getBoundingClientRect(),b=field.getBoundingClientRect()
+ if(!a.width||!b.width)return false
+ const options={duration:back?245:310,easing:'cubic-bezier(.23,.72,.22,1)',fill:'both'}
+ const animations=[]
+ const run=(el,frames)=>{
+  const animation=el.animate(back?frames.reverse():frames,options)
+  animations.push(animation);return animation
+ }
+ const slide=run(field,[
+  {transform:`translate3d(${a.left-b.left}px,${a.top-b.top}px,0)`,width:a.width+'px',height:a.height+'px',boxShadow:'none'},
+  {transform:'translate3d(0,0,0)',width:b.width+'px',height:b.height+'px',boxShadow:getComputedStyle(field).boxShadow}
+ ])
+ run(layer,[{backgroundColor:'transparent'},{backgroundColor:getComputedStyle(layer).backgroundColor}])
+ run(panel,[{backgroundColor:'transparent',boxShadow:'none'},{backgroundColor:getComputedStyle(panel).backgroundColor,boxShadow:getComputedStyle(panel).boxShadow}])
+ for(const el of [cap.querySelector('.cancel-search'),cap.querySelector('.erase-search'),panel.querySelector('.dialog-scroll')]){
+  run(el,[{opacity:0},{opacity:1}])
+ }
+ let returned=back?complete:null
+ const done=()=>{
+  delete field.returnToSearchBar
+  for(const anim of animations)anim.cancel()
+  returned?.()
+ }
+ if(!back)field.returnToSearchBar=callback=>{
+  returned=callback
+  // No frame has painted yet. Reversing from time zero would jump to the end.
+  if(!slide.currentTime){done();return}
+  for(const anim of animations)anim.reverse()
+ }
+ slide.finished.then(done,()=>{})
+ return true
+}
 function globalSearchDialog(){
  const q=overlay.q||''
  return `<div class="overlay-backdrop search-layer" data-action="dismiss"><section class="dialog pearl-search" role="dialog" aria-modal="true" aria-label="全局搜索">
  <form role="search" class="search-cap" id="search-cap">
- <label class="search-well">${I('search',20)}<input id="globalQuery" type="search" aria-label="全局搜索" placeholder="搜索食谱、食材或价格" enterkeyhint="search" autocomplete="off" value="${esc(q)}"></label>
+ <label class="search-well">${I('search',19)}<strong>云享谱</strong><input id="globalQuery" type="search" aria-label="全局搜索" placeholder="搜索食谱或食材" enterkeyhint="search" autocomplete="off" value="${esc(q)}"></label>
  <button class="erase-search" type="button" data-action="clear-global" aria-label="清空搜索" ${q?'':'hidden'}>${I('close',14)}</button>
  <button data-action="close" class="cancel-search" type="button">取消</button></form>
  <div class="dialog-scroll"><div id="globalResults" aria-live="polite">${searchResults(q)}</div></div></section></div>`
@@ -1234,16 +1403,28 @@ function renderOverlay(force=false){
  const html=({create:createDialog,textImport:textImportDialog,editor:editorDialog,detail:detailDialog,priceDetail:priceDetailDialog,priceForm:priceFormDialog,globalSearch:globalSearchDialog,shopping:shoppingDialog,history:historyDialog,cook:cookDialog,milestone:milestoneDialog,pack:packDialog}[overlay.type]||otherDialog)();
  // Keep the actual backdrop and dialog on updates, avoiding backdrop flicker.
  if(overlay.type!=='milestone'&&old?.matches?.('.overlay-backdrop')&&oldDialog?.matches?.('.dialog')&&document.createElement){
-  const template=document.createElement('template');template.innerHTML=html;const incoming=template.content.querySelector('.dialog');cancelMotion(old);cancelMotion(oldDialog);old.style.pointerEvents='';oldDialog.className=incoming.className;if(!changed&&overlay.type==='detail'){const lastAction=document.activeElement?.dataset?.action;for(const sel of ['.scaling-card','.ingredient-list','.cost-panel','.footer-cost','.save-button']){const target=oldDialog.querySelector(sel),next=incoming.querySelector(sel);if(target&&next)target.innerHTML=next.innerHTML}
+  const template=document.createElement('template');template.innerHTML=html;const incoming=template.content.querySelector('.dialog');cancelMotion(old);cancelMotion(oldDialog);old.style.pointerEvents='';old.className=incoming.parentElement.className
+  for(const attr of ['aria-label','aria-labelledby']){if(incoming.hasAttribute(attr))oldDialog.setAttribute(attr,incoming.getAttribute(attr));else oldDialog.removeAttribute(attr)}
+  oldDialog.style.transformOrigin='';oldDialog.className=incoming.className;if(!changed&&overlay.type==='detail'){const lastAction=document.activeElement?.dataset?.action;for(const sel of ['.scaling-card','.ingredient-list','.cost-panel','.footer-cost','.save-button']){const target=oldDialog.querySelector(sel),next=incoming.querySelector(sel);if(target&&next)target.innerHTML=next.innerHTML}
    if(lastAction==='factor-plus'||lastAction==='factor-minus')oldDialog.querySelector('[data-action="'+lastAction+'"]')?.focus({preventScroll:true})
   }else oldDialog.innerHTML=incoming.innerHTML;
  }else modal.innerHTML=html;
+ const surface=modal.querySelector('.overlay-backdrop')
+ if(surface?.append&&document.createElement){
+  const mist=surface.querySelector('.detail-mist')
+  if(overlay.type!=='detail')mist?.remove()
+  else if(!mist){
+   const layer=document.createElement('div')
+   layer.className='detail-mist';layer.setAttribute('aria-hidden','true')
+   surface.prepend(layer)
+  }
+ }
  if(overlay.type==='cook')yxStoreCook();const el=modal.querySelector('.dialog-scroll');if(el)el.scrollTop=scroll;renderedOverlay=overlay.type;
  if(overlay.type==='cook')bindClock()
 
  if(overlay.type==='milestone'){const card=modal.querySelector('.award-card');card?.addEventListener?.('pointermove',e=>{if(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches)return;const b=card.getBoundingClientRect();if(!b.width||!b.height)return;card.style.setProperty('--award-light-x',Math.max(0,Math.min(100,(e.clientX-b.left)/b.width*100))+'%');card.style.setProperty('--award-light-y',Math.max(0,Math.min(100,(e.clientY-b.top)/b.height*100))+'%')},{passive:true})}
  prepareImages(modal);if(overlay.type==='detail')mintDock();if(overlay.type==='pack'){const current=overlay;if(current.sealed||!packDeck().length)bindPackTear(modal,handoff=>{if(overlay===current)actions['pack-tear'](handoff);else handoff?.dispose?.()});else{bindPackInteractions(modal,current.returnCard);if(current.reveal){const handoff=current.packHandoff;delete current.packHandoff;playPackReveal(modal,()=>{if(overlay===current)current.reveal=false},handoff)}}}animateNumbers(modal,previous,numberFormats,changed&&overlay.type==='detail'&&!aqOrigin);
- if(changed&&overlay.type==='globalSearch'){playMotion(modal.querySelector('#globalResults'),[{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:175})}
+ if(changed&&overlay.type==='globalSearch'){if(!overlay.q)searchTransition(false);playMotion(modal.querySelector('#globalResults'),[{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:175})}
  else if(changed&&!(overlay.type==='detail'&&aqOrigin)&&!overlay.reveal){
   const dialog=modal.querySelector('.dialog')
   if(dialog?.matches?.('.sheet'))playMotion(dialog,[{transform:'translate3d(0,34px,0)',opacity:.32},{transform:'none',opacity:1}],{duration:255})
@@ -1252,7 +1433,7 @@ function renderOverlay(force=false){
  }
 }
 
-function closeCurrentOverlay(){if(overlay?.type==='textImport'&&overlay.viaCreate&&!$('#pasteInput')?.value&&!ocrTask){makeOverlay('create');return}if(overlay?.type==='milestone'&&overlay.review){actions['milestone-back']();return}if(overlay?.fromSearch!=null){makeOverlay('globalSearch',{q:overlay.fromSearch,offset:overlay.searchTop});$('#globalQuery')?.focus?.({preventScroll:true});return}if(overlay?.type==='detail'&&overlay.fromPack){makeOverlay('pack',{returnCard:overlay.id});return}closeOverlay()}
+function closeCurrentOverlay(){if(overlay?.returnTo){const {type,...params}=overlay.returnTo;makeOverlay(type,params);return}if(overlay?.type==='textImport'&&overlay.viaCreate&&!$('#pasteInput')?.value&&!ocrTask){makeOverlay('create');return}if(overlay?.type==='milestone'&&overlay.review){actions['milestone-back']();return}if(overlay?.fromSearch!=null){makeOverlay('globalSearch',{q:overlay.fromSearch,offset:overlay.searchTop});$('#globalQuery')?.focus?.({preventScroll:true});return}if(overlay?.type==='detail'&&overlay.fromPack){makeOverlay('pack',{returnCard:overlay.id});return}closeOverlay()}
 // The cover and all recipe controls live in one moving, clipped surface.
 // Its initial window is the exact part of the cover visible in the tapped tile.
 // The list stays underneath, fully painted and at the same scroll position.
@@ -1273,16 +1454,17 @@ function aqMorph(origin,reverse=false,after){
  const title=panel.querySelector('.detail-hero-title')?.getBoundingClientRect()
  const visible=title?Math.min(b.height,title.top-b.top):b.height
  if(visible<16)return false
- const scale=Math.max(a.width/b.width,a.height/visible)
+ const scale=Math.max(.62,a.width/b.width,a.height/visible)
  const w=a.width/scale,h=a.height/scale
  const left=b.left-p.left+(b.width-w)*.5,top=b.top-p.top+Math.min(visible-h,(b.height-h)*.53)
  const x=a.left-p.left-left*scale,y=a.top-p.top-top*scale
- const edge=parseFloat(getComputedStyle(origin).borderTopLeftRadius)||Math.min(a.width*.14,16)
+ const shape=origin.closest('.daily-window')||origin
+ const edge=parseFloat(getComputedStyle(shape).borderTopLeftRadius)||Math.min(a.width*.14,16)
  const finalRadius=parseFloat(getComputedStyle(panel).borderTopLeftRadius)||0
  const inset=[top,p.width-left-w,p.height-top-h,left].map(v=>Math.max(0,v).toFixed(2)+'px').join(' ')
  const first={transform:`translate3d(${x}px,${y}px,0) scale(${scale})`,clipPath:`inset(${inset} round ${edge/scale}px)`}
  const last={transform:'translate3d(0,0,0) scale(1)',clipPath:`inset(0px 0px 0px 0px round ${finalRadius}px)`}
- const options={duration:reverse?325:385,easing:reverse?'cubic-bezier(.32,.05,.15,1)':'cubic-bezier(.19,.82,.22,1)',fill:'both'}
+ const options={duration:reverse?358:398,easing:reverse?'cubic-bezier(.28,.04,.18,1)':'cubic-bezier(.22,.72,.18,1)',fill:'both'}
  let bitmap=null,finished=false,returnHome=reverse?after:null
  const animations=[]
  function finish(){
@@ -1322,10 +1504,28 @@ function aqMorph(origin,reverse=false,after){
    return effect
   }
   const flight=play(panel,[first,last])
-  play(sheet,[{backgroundColor:'transparent'},{backgroundColor:getComputedStyle(sheet).backgroundColor}])
+  // Composite one constant-radius blur under the moving panel. Fading this layer
+  // keeps the underlying list sharp at the two endpoints, including on Safari.
+  const mist=sheet.querySelector('.detail-mist')
+  if(mist)play(mist,[{opacity:0},{opacity:1}],{...options,easing:'cubic-bezier(.35,0,.35,1)'})
+  // Interpolate the bitmap's true aspect-fit rectangle, independently of the
+  // crop and title. A wide banner and a square thumbnail now land on the same pixels.
+  if(source?.naturalWidth&&target){
+   const iw=source.naturalWidth,ih=source.naturalHeight
+   const start=Math.max(w/iw,h/ih),end=Math.max(b.width/iw,b.height/ih)
+   const pos=getComputedStyle(source).objectPosition.split(' ')
+   const anchor=v=>v?.endsWith('%')?parseFloat(v)/100:.5
+   const sx=(b.width-w)/2+(w-iw*start)*anchor(pos[0]),sy=top-b.top+p.top+(h-ih*start)*anchor(pos[1])
+   const ex=(b.width-iw*end)*.5,ey=(b.height-ih*end)*.53
+   const pose=(x,y,z)=>({width:iw*end+'px',height:ih*end+'px',maxWidth:'none',maxHeight:'none',transformOrigin:'0 0',transform:`translate3d(${x}px,${y}px,0) scale(${z})`})
+   for(const pic of [target,bitmap].filter(Boolean))play(pic,[pose(sx,sy,start/end),pose(ex,ey,1)])
+  }
+  if(origin.closest('.daily-window')||!target){
+   play(panel,[{opacity:0},{opacity:1,offset:.24},{opacity:1}])
+  }
   // Let the cover occupy the opening crop before introducing side controls.
   const heading=panel.querySelector('.detail-hero-title')
-  if(heading)play(heading,[{opacity:0},{opacity:0,offset:.24},{opacity:1}])
+  if(heading)play(heading,[{opacity:0},{opacity:0,offset:.19},{opacity:1}])
   const header=panel.querySelector('.dialog-top')
   if(header)play(header,[{opacity:0},{opacity:0,offset:.48},{opacity:1}])
   aqFlight={finish,back:reverse?null:fn=>{
@@ -1393,7 +1593,7 @@ function aqRestoreTile(mark,top){
  back.focus({preventScroll:true})
 }
 function openDetail(rid,fromPack=false){const fromSearch=overlay?.type==='globalSearch'?overlay.q:null;const r=findRecipe(rid);if(!r){toast('找不到此配方','warn');return}yxRemember(rid);const saved=yxLoad();makeOverlay('detail',{id:rid,factor:saved?.id===rid?saved.factor:1,fromPack,fromSearch,searchTop:fromSearch!=null?modal.querySelector('.dialog-scroll')?.scrollTop:0})}
-async function saveDraft(){if(!draft?.name.trim()){toast('请填写配方名称','warn');modal.querySelector('[data-draft="name"]')?.focus();return}const normalized=normalizeRecipe({...draft,updatedAt:new Date().toISOString()},{id:draft.id});if(!normalized)return;if(sharedEditor){if(await writeShared(normalized)){clearTimeout(draftTimer);draft=null;sharedEditor=false;page='discover';renderMain();makeOverlay('detail',{id:normalized.id,factor:1});toast('共享配方已发布')}return}const prior=clone(state),idx=state.recipes.findIndex(x=>x.id===normalized.id);if(idx>=0)state.recipes[idx]=normalized;else state.recipes.unshift(normalized);state.draft=null;state.recent=[normalized.id,...state.recent.filter(x=>x!==normalized.id)].slice(0,20);if(!persist()){state=prior;return}yxRemember(normalized.id);clearTimeout(draftTimer);draft=null;page='recipes';recipeTab='all';filter.recipes='全部';query.recipes='';renderMain();makeOverlay('detail',{id:normalized.id,factor:1});toast('配方已保存')}
+async function saveDraft(){if(!draft?.name.trim()){toast('请填写配方名称','warn');modal.querySelector('[data-draft="name"]')?.focus();return}const normalized=normalizeRecipe({...draft,updatedAt:new Date().toISOString()},{id:draft.id});if(!normalized)return;if(sharedEditor){if(await writeShared(normalized)){clearTimeout(draftTimer);draft=null;sharedEditor=false;page='discover';renderMain();makeOverlay('detail',{id:normalized.id,factor:1});toast('共享配方已发布')}return}const prior=clone(state),idx=state.recipes.findIndex(x=>x.id===normalized.id);if(idx>=0)state.recipes[idx]=normalized;else state.recipes.unshift(normalized);if(state.draft?.id===normalized.id)state.draft=null;state.recent=[normalized.id,...state.recent.filter(x=>x!==normalized.id)].slice(0,20);if(!persist()){state=prior;return}yxRemember(normalized.id);clearTimeout(draftTimer);draft=null;page='recipes';recipeTab='all';filter.recipes='全部';query.recipes='';renderMain();makeOverlay('detail',{id:normalized.id,factor:1});toast('配方已保存')}
 function download(filename,data,type='application/json'){const blob=new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 async function copyText(s){try{await navigator.clipboard.writeText(s);return true}catch{let ta=document.createElement('textarea');ta.value=s;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();let ok=document.execCommand('copy');ta.remove();return ok}}
 function confirmAction(title,message,callback,label='确认',danger=false){makeOverlay('confirm',{title,message,callback,label,danger})}
@@ -1415,6 +1615,7 @@ const actions={
  'go-favorites':()=>{recipeTab='favorites';filter.recipes='全部';query.recipes='';openPage('recipes')},
  create:()=>makeOverlay('create'),
  'manual-create':()=>openEditor(),
+ 'discard-draft':discardDraft,
  'resume-draft':()=>openEditor(null,true),
  'open-text-import':()=>makeOverlay('textImport',{viaCreate:overlay?.type==='create'}),
  'aq-paste':pasteRecipe,
@@ -1427,7 +1628,6 @@ const actions={
  'parse-text':()=>{if(ocrTask)return;const text=$('#pasteInput')?.value||'';if(!text.trim()){toast('请先粘贴食谱内容','warn');return}sharedEditor=false;const {unrecognized,...recipe}=parseRecipeText(text);draft={...recipe,review:unrecognized};makeOverlay('editor',{importUnrecognized:unrecognized});toast('已识别 '+draft.ingredients.filter(i=>i.name).length+' 项食材'+(groupIngredients(draft.ingredients).length>1?'（'+groupIngredients(draft.ingredients).length+' 组）':'')+'、'+draft.steps.length+' 条步骤'+(unrecognized.length?' · '+unrecognized.length+' 行待核对':''))},
  detail:e=>yxOpenFromCard(e),
  close:()=>closeCurrentOverlay(),
- dismiss:e=>{if(e===event.target)closeOverlay()},
  favorite:e=>{let rid=e.dataset.id;if(favored(rid)){state.favorites=state.favorites.filter(x=>x!==rid);toast('已取消收藏')}else{state.favorites.unshift(rid);toast('已收藏配方')}persist(false);const selected=favored(rid);if(!overlay&&(page==='home'||page==='me'||(page==='recipes'&&recipeTab==='favorites')))renderMain();
  for(const b of document.querySelectorAll?.('[data-action="favorite"]')||[]){if(b.dataset.id!==rid)continue;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));b.setAttribute('aria-label',selected?'取消收藏':'收藏配方');if(b.classList.contains?.('mint-save'))b.innerHTML=I(selected?'check':'plus',14)+(selected?'已收藏':'收藏');spring(b.querySelector('svg')||b)}},
  filter:e=>{filter[e.dataset.key]=e.dataset.value;if(e.dataset.key==='prices')syncPrices();else renderMain()},
@@ -1510,13 +1710,13 @@ const actions={
  'clock-hold':()=>applyClock(false)
 
 };
-document.addEventListener('click',e=>{const menu=modal.querySelector('.detail-menu[open]');if(menu&&!menu.contains?.(e.target))menu.removeAttribute('open');const sorter=app.querySelector('.sort-menu[open]');if(sorter&&!sorter.contains?.(e.target))sorter.removeAttribute('open');const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const act=b.dataset.action;if(act==='dismiss'){if(e.target===b)closeOverlay();return}if(b.tagName==='A')return;e.preventDefault();if(b.matches?.('.btn,.icon-btn,.chip,.stepper button')&&!b.matches?.('.nav-item,[data-action=recipe-tab],.menu-action'))spring(b);b.closest?.('.detail-menu')?.removeAttribute('open');try{actions[act]?.(b,e)}catch(err){console.error(err);toast('操作未完成，请重试','warn')}});
+document.addEventListener('click',e=>{const menu=modal.querySelector('.detail-menu[open]');if(menu&&!menu.contains?.(e.target))menu.removeAttribute('open');const sorter=app.querySelector('.sort-menu[open]');if(sorter&&!sorter.contains?.(e.target))sorter.removeAttribute('open');const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const act=b.dataset.action;if(act==='dismiss'){if(e.target===b)closeCurrentOverlay();return}if(b.tagName==='A')return;e.preventDefault();if(b.matches?.('.btn,.icon-btn,.chip,.stepper button')&&!b.matches?.('.nav-item,[data-action=recipe-tab],.menu-action'))spring(b);b.closest?.('.detail-menu')?.removeAttribute('open');try{actions[act]?.(b,e)}catch(err){console.error(err);toast('操作未完成，请重试','warn')}});
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='pasteInput'){syncImport();return}if(t.dataset.query==='prices'){query.prices=t.value;syncPrices();return}if(t.dataset.query){query[t.dataset.query]=t.value;renderMain(true);return}if(t.id==='globalQuery'){if(!e.isComposing)syncSearch(t.value);return}if(t.dataset.groupName!==undefined&&draft){updateDraftGroupNames(t);return}if(t.dataset.draft&&draft){const k=t.dataset.draft;draft[k]=k==='steps'?t.value.split(/\r?\n/).filter(Boolean):['packaging','loss'].includes(k)?Math.max(0,num(t.value)):t.value;updateDraftCost();return}if(t.dataset.ing&&draft){const r=draft.ingredients.find(x=>x.id===t.dataset.id);if(r){r[t.dataset.ing]=t.dataset.ing==='override'?qty(t.value):t.value;updateDraftCost()}return}if(t.closest('#priceForm')){const p=priceFormValue();$('#pricePreview').textContent=p?.unitPrice!==null?'¥'+displayQty(p.unitPrice)+' / '+p.d.unit:'—'}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.groupName!==undefined&&draft){updateDraftGroupNames(t,true);return}if(t.dataset.ingGroupMove!==undefined&&draft){moveDraftIngredient(t);return}if(t.matches('[data-sort]')){recipeSort=t.value;renderMain();return}if(t.dataset.draft==='category'&&t.value==='__custom'){const val=window.prompt('输入新分类名称');if(val?.trim()){let x=val.trim().slice(0,28);if(!sharedEditor&&!categoryList().includes(x))state.categories.push(x);draft.category=x;if(!sharedEditor)persist(false)}else draft.category='其他';renderOverlay();updateDraftCost();return}if(t.id==='profileAvatarUpload'){void uploadProfileAvatar(t.files[0]);return}if(t.id==='ocrImage'){const file=t.files?.[0];t.value='';void recognizeRecipeImage(file);return}if(t.id==='coverFile'){coverUpload(t.files[0]);return}if(t.dataset.shoppingId){let x=state.shopping.find(i=>i.id===t.dataset.shoppingId);if(x)x.done=t.checked;persist();renderOverlay();return}if(t.id==='importFile'&&t.files?.[0]){t.files[0].text().then(x=>{const b=parseBackup(x);makeOverlay('backup-import',{backup:b})}).catch(()=>toast('无法识别 JSON 备份文件','warn'));return}});
 document.addEventListener('submit',e=>{if(e.target.id==='authForm'){e.preventDefault();void submitAuth()}});
 document.addEventListener('keydown',e=>{if(overlay&&e.key==='Escape'){e.preventDefault();const menu=modal.querySelector('.detail-menu[open]');if(menu?.matches?.('.detail-menu[open]')){menu.removeAttribute('open');menu.querySelector('summary')?.focus();return}closeCurrentOverlay();return}if(overlay&&e.key==='Tab'){const tabbables=[...modal.querySelectorAll('button:not([disabled]),input:not([hidden]),select,textarea,a[href],[tabindex="0"]')].filter(x=>x.getClientRects().length&&x.tabIndex>=0);if(!tabbables.length)return;const first=tabbables[0],last=tabbables.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}if(!overlay&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();makeOverlay('globalSearch',{q:''})}});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e});
-window.addEventListener('pagehide',()=>{if(draft&&overlay?.type==='editor'){state.draft=clone(draft);persist(false)}});
+window.addEventListener('pagehide',rememberEditor);
 renderMain();
 const launch=document.getElementById('launch-screen');
 if(launch?.matches?.('#launch-screen')){requestAnimationFrame(()=>{launch.classList.add('launch-ready');setTimeout(()=>launch.remove(),220)})}

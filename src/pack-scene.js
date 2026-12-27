@@ -209,7 +209,60 @@ export function packLightSample(light,span,x,y,fade=1,pass=0,time=0){
  writeSealPixel(rgba,0,light,span,x,y,pkClamp(fade),light.power*(.965+.035*Math.sin(time*5.7)),pass);
  return Array.from(rgba);
 }
+// Work in the same projected plane as the seam. Emit along new travel only.
+// A fixed-capacity pool is shared by the 2D fallback and the WebGL overlay.
+export function foilDust(){
+ const pool=Array.from({length:68},()=>({ttl:0}))
+ let head=0,last=0,prior=0,burst=false
+ const seed=(n)=>((n*997+31)%617)/617
+ function add(x,launch){
+  const k=head++%pool.length,part=pool[k],speed=seed(k*41),j=seed(k*7)
+  part.x=x;part.y=0
+  part.vx=(seed(k*23)-.49)*(launch?2.5:1.45)-(launch?0:.32)
+  part.vy=(.55+2.75*speed)*(launch?1.46:1)
+  part.size=.006+j*.012;part.glint=k%6===0
+  part.duration=part.ttl=(.27+j*.35)*(launch?1.2:1)
+ }
+ function reset(){for(const p of pool)p.ttl=0;prior=last=0;burst=false}
+ function draw(ctx,span,power,t,depart=0){
+  const dt=Math.min(.05,Math.max(0,t-last))
+  last=t
+  if(!power||span<=0){reset();return}
+  if(span>prior&&!burst){
+   const count=Math.min(32,Math.floor((span-prior)*24))
+   for(let j=0;j<count;j++)add(prior+(span-prior)*(j+1)/count,false)
+   if(count)prior=span
+  }else prior=Math.min(prior,span)
+  if(!burst&&depart>0){
+   for(let i=0;i<35;i++)add(seed(i*3)*span,true)
+   burst=true
+  }
+  ctx.save()
+  ctx.translate(-span*.5,0)
+  for(const p of pool){
+   if(p.ttl<=0)continue
+   p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy-=5.8*dt;p.vx*=1-.65*dt;p.ttl-=dt
+   const life=pkClamp(p.ttl/p.duration),r=p.size*(.6+.4*life)
+   if(p.y<-.09||!life)continue
+   ctx.globalAlpha=pkClamp(Math.min(1,life*2.4)*(.48+.52*power)*(1-pkSmooth(.61,1,depart)))
+   ctx.fillStyle=p.glint?'#ffffec':life>.6?'#fff7ae':'#ffce62'
+   ctx.beginPath()
+   if(p.glint){
+    const u=r*3.2
+    for(let i=0;i<8;i++){
+     const a=Math.PI*i/4+(1-life)*.7,d=i%2?r*.57:u
+     ctx.lineTo(p.x+Math.cos(a)*d,-p.y+Math.sin(a)*d)
+    }
+   }else ctx.arc(p.x,-p.y,r,0,Math.PI*2)
+   ctx.fill()
+  }
+  ctx.restore()
+ }
+ return {draw,reset}
+}
+
 function createSealLightLayer(front=false){
+ const dust=front&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches?foilDust():null
  const canvas=document.createElement('canvas'),tile=document.createElement('canvas');
  canvas.className='pack-light-canvas'+(front?' pack-light-front':'');canvas.setAttribute('aria-hidden','true');
  const ctx=canvas.getContext('2d'),tc=tile.getContext('2d');let frame=null,dirty=false;
@@ -218,7 +271,7 @@ function createSealLightLayer(front=false){
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;dirty=false}
  }
  function paint(light,pose,scale,offset,w,h){
-  if(!ctx||!tc||light?.power<.001||!light||!Number.isFinite(scale)||scale<=0)return;
+  if(!ctx||!tc||light?.power<.001||!light||!Number.isFinite(scale)||scale<=0){dust?.reset();return}
   const p=packLightProjection(light,pose,scale,offset,w,h),span=Math.max(.002,p.span/scale);
   const radiance=light.power*(.965+.035*Math.sin((pose.time||0)*5.7));
   const cs=Math.cos(p.angle),sn=Math.sin(p.angle);
@@ -245,9 +298,14 @@ function createSealLightLayer(front=false){
   }
   tc.putImageData(frame,0,0);
   ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);
-  ctx.drawImage(tile,xmin*scale,-ymax*scale,dx*scale,dy*scale);ctx.restore();dirty=true;
+  ctx.drawImage(tile,xmin*scale,-ymax*scale,dx*scale,dy*scale);
+  if(dust){
+   ctx.scale(scale,scale)
+   dust.draw(ctx,span,light.power,pose.time||0,pose.depart)
+  }
+  ctx.restore();dirty=true;
  }
- return {canvas,clear,resize,paint,dispose:()=>canvas.remove()};
+ return {canvas,clear,resize,paint,reset:()=>dust?.reset(),dispose:()=>canvas.remove()};
 }
 const pkPointV=`precision mediump float;attribute vec3 aPos;attribute vec4 aData;uniform vec2 uViewport,uOffset;uniform float uScale;varying vec4 vData;void main(){float w=1.-aPos.z/8.;gl_Position=vec4((aPos.xy*uScale+uOffset*w)*2./uViewport,-aPos.z*.09,w);gl_PointSize=aData.x*uScale/w;vData=aData;}`;
 const pkPointF=`precision mediump float;varying vec4 vData;void main(){vec2 raw=gl_PointCoord*2.-1.;vec2 q=raw;q.x*=vData.z;float radius=length(q);float g=exp(-radius*radius*5.8)*(1.-smoothstep(.45,1.,radius))*(1.-smoothstep(.54,1.,abs(raw.x)))*(1.-smoothstep(.73,1.,abs(raw.y)));vec3 c=mix(vec3(.99,.72,.37),vec3(.28,.80,.68),vData.w);c=mix(c,vec3(1.,.92,.75),pow(g,4.)*.25);float a=clamp(g*vData.y,0.,1.);gl_FragColor=vec4(c*a,a);}`;
@@ -335,12 +393,12 @@ function mountFoilCanvas(root,unit,img){
  canvas.className='aq-curl';canvas.setAttribute('aria-hidden','true')
  stage.append(back.canvas,canvas,front.canvas)
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches
- let last=0,opening=false
+ let last=0,opening=false,trail=0,stamp=0
  function draw(progress,depart=0){
   last=progress
   if(!unit.isConnected)return
   if(!progress&&!depart){
-    back.clear();front.clear();ctx.clearRect(0,0,canvas.width,canvas.height)
+    back.clear();front.clear();front.reset();ctx.clearRect(0,0,canvas.width,canvas.height)
     unit.classList.remove('aq-cut');return
   }
   const r=stage.getBoundingClientRect(),b=unit.getBoundingClientRect(),d=Math.min(1.6,devicePixelRatio||1)
@@ -349,7 +407,7 @@ function mountFoilCanvas(root,unit,img){
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;back.resize(w,h);front.resize(w,h)}
   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h)
   const x0=(b.left-r.left)*d,y0=(b.top-r.top)*d+PK_SEAL*height,s=width/PK_W
-  const pose={rot:[0,0],move:[0,0,-.12],time:0},light=packSealLight(progress,1-pkEase((depart-.58)/.42))
+  const pose={rot:[0,0],move:[0,0,-.12],time:reduced?0:performance.now()/1000,depart},light=packSealLight(progress,1-pkEase((depart-.58)/.42))
   const offset=[x0+(width-w)/2,h/2-y0-1.218*s]
   for(const layer of [back,front]){layer.clear();layer.paint(light,pose,s,offset,w,h)}
   if(!img.naturalWidth)return
@@ -382,7 +440,19 @@ function mountFoilCanvas(root,unit,img){
  }
  img.addEventListener('load',()=>{if(last&&!opening)draw(last)},{once:true})
  return {
-  orient(){},setTearing(){},progress(value){if(!opening)draw(value)},
+  orient(){},setTearing(){},progress(value){
+   if(opening)return
+   draw(value)
+   if(!value||reduced)return
+   stamp=performance.now()
+   const tick=now=>{
+    trail=0
+    if(!last||opening||!unit.isConnected)return
+    if(now-stamp>22)draw(last)
+    if(now-stamp<760)trail=requestAnimationFrame(tick)
+   }
+   if(!trail)trail=requestAnimationFrame(tick)
+  },
   open(done){
    if(reduced){done();return}
    opening=true;const start=performance.now()
@@ -412,7 +482,7 @@ export function mountPackScene(root,unit){
   tilt=tilt.map((v,i)=>v+(targetTilt[i]-v)*blend);const liftTarget=reduced||held||tearing||opened?0:packIdleLift(t);lift+=(liftTarget-lift)*(reduced?1:1-Math.exp(-dt*9));
   const center={x:box.left+box.width/2,y:box.top+box.height/2},position=[(center.x-r.left-r.width/2)*d,(r.top+r.height/2-center.y)*d],s=box.height/PK_H*(1+.05*Math.sin(e*Math.PI));
   const flash=opened?Math.sin(Math.PI*pkClamp(e*1.06))*.64:rendered*.16;
-  const o={tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),...packPouchAttitude(e),move:[0,lift-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:reduced?0:t,flash,opacity:1};
+  const o={depart:e,tear:opened?openFrom+(1-openFrom)*pkEase(e/.20):rendered,exit:pkEase((e-.20)/.71),...packPouchAttitude(e),move:[0,lift-pkEase(Math.max(0,(e-.50)/.5))*.40,.02+Math.sin(e*Math.PI)*.13],time:reduced?0:t,flash,opacity:1};
   o.rot=[o.rot[0]+tilt[0],o.rot[1]+tilt[1]];
   if(!opened){const g=packGuideBounds(box.width,box.height,o);for(const [key,value] of Object.entries(g)){const v=value.toFixed(1)+(key==='tilt'?'deg':'px');if(lastGuide[key]!==v){lastGuide[key]=v;unit.style.setProperty('--guide-'+key,v)}}}
   canvas.dataset.posePitch=o.rot[0].toFixed(3);canvas.dataset.poseYaw=o.rot[1].toFixed(3);canvas.dataset.poseLift=lift.toFixed(4);
@@ -456,7 +526,7 @@ export function mountCardScene(root,stage,cards,handoff){
     const off=(x,y)=>[(x-r.left-r.width/2)*d,(r.top+r.height/2-y)*d]
     const target={x:c.left+c.width/2,y:c.top+c.height/2,width:c.width},flight=packFirstFlight(t,origin,target),drop=flight.drop
     const pouchScale=origin.scale*(1-.16*drop)*d,pouchOffset=off(origin.x,origin.y+drop*origin.scale*1.86)
-    const o={...handoff.pose,exit:pkMix(handoff.pose.exit,1,pkEase(t/.36)),roll:handoff.pose.roll+drop*.12,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.515}
+    const o={...handoff.pose,depart:pkMix(handoff.progress,1,pkClamp(t/.54)),exit:pkMix(handoff.pose.exit,1,pkEase(t/.36)),roll:handoff.pose.roll+drop*.12,flash:handoff.pose.flash*(1-pkEase(t/.62)),move:[handoff.pose.move[0],handoff.pose.move[1],handoff.pose.move[2]-.95*pkEase((t-.32)/.32)],opacity:flight.fade,time:handoff.pose.time+t*.515}
     o.lightVisibility=(handoff.pose.lightVisibility??1)*(1-pkEase(t/.54))
     const lighting=pkSealFX(1,pkMix(handoff.progress,1,t),o.flash,o.move[1],o.time,o.lightVisibility)
     o.light=packSealLight(o.tear,o.lightVisibility)

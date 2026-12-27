@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync,existsSync } from 'node:fs'
 import { clockSeconds,clockText,clockLimit,stepClocks,kitchenFlavor,tasteSummary,collectionNames,earnedSeal } from '../src/kitchen.js'
 import { defaultState,backupState,parseBackup,sanitizeState } from '../src/core.js'
-import { bindTastePull,bindGlassDock } from '../src/gestures.js'
+import { bindTastePull,bindGlassDock,tasteBodies,stepTaste } from '../src/gestures.js'
 
 test('计时精确到秒，支持跨小时、前导零和无效区间检查',()=>{
  assert.equal(clockSeconds(['01','12','09']),4329)
@@ -102,17 +102,38 @@ test('新版入口、离线缓存与九枚实际贴图配套',()=>{
  const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
  const core=JSON.parse(read('sw.js').match(/const CORE=(\[.*?\]);/)[1].replaceAll("'",'"'))
  for(const file of core)assert.ok(existsSync(new URL('../'+file.split('?')[0],import.meta.url)),file)
- assert.ok(core.includes('./src/gestures.js?v=37'))
- assert.ok(core.includes('./src/kitchen.js?v=37'))
- assert.ok(core.includes('./src/pearl.css?v=37'))
+ assert.ok(core.includes('./src/table.js?v=38'))
+ for(let i=61;i<=96;i++)assert.ok(core.includes('./public/covers/RecipeCover'+i+'.webp'))
+ assert.ok(core.includes('./src/gestures.js?v=38'))
+ assert.ok(core.includes('./src/kitchen.js?v=38'))
+ assert.ok(core.includes('./src/pearl.css?v=38'))
  for(const name of ['foil-azure','orbit','orbit-wide','orbit-back','atelier',...Array.from({length:6},(_,i)=>'cloud-'+i),...Array.from({length:9},(_,i)=>'utensil-'+i)])
    assert.ok(core.includes('./public/brand/'+name+'.webp'),name)
  for(const entry of ['studio.css','app.js','assets.js']){
-   const url='./src/'+entry+'?v=37.1'
+   const url='./src/'+entry+'?v=38'
    assert.ok(core.includes(url))
-   assert.ok(entry==='assets.js'?read('src/app.js').includes('./assets.js?v=37.1'):read('index.html').includes(url))
+   assert.ok(entry==='assets.js'?read('src/app.js').includes('./assets.js?v=38'):read('index.html').includes(url))
  }
  for(let i=0;i<9;i++)assert.ok(core.includes('./public/brand/honor-'+i+'.webp'))
  assert.match(read('index.html'),/maximum-scale=1, user-scalable=no/)
  assert.doesNotMatch(read('dist/云享谱-Next-浏览器预览.html'),/<link rel="stylesheet"/)
+})
+
+test('口味食物有重力、反弹和支撑，拖住不动，松手后重新落稳',()=>{
+ for(const [w,h] of [[288,138],[338,146],[432,192],[716,200]]){
+  const bodies=tasteBodies(17,w,h),main=bodies[0]
+  assert.ok(main.y<0&&bodies.slice(1).every(b=>main.r>b.r*2))
+  let bounced=false
+  for(let n=0;n<360;n++){stepTaste(bodies,w,h);if(main.vy<0)bounced=true}
+  assert.ok(bounced)
+  for(const b of bodies){
+   assert.ok(b.x>=b.r-.1&&b.x<=w-b.r+.1&&b.y>0&&b.y<=h-b.r+.1)
+   assert.ok(h-b.y-b.r<2||bodies.some(o=>o.y>b.y&&Math.hypot(b.x-o.x,b.y-o.y)<b.r+o.r+2))
+  }
+  main.y=main.r;main.vx=main.vy=0
+  for(let n=0;n<25;n++)stepTaste(bodies,w,h,main)
+  assert.equal(main.y,main.r)
+  for(let n=0;n<320;n++)stepTaste(bodies,w,h)
+  assert.ok(main.y>main.r+5)
+ }
 })

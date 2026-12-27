@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawRecipePack,tearProgress,guardPackCard} from '../src/pack.js';
-import {packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds,packDragAttitude,packIdleLift,packLightProjection,packLightSample} from '../src/pack-scene.js';
+import {foilDust,packSealPose,packTearLift,PACK_CARD_THICKNESS,packFirstFlight,packSealLight,packFlashVisibility,packPouchAttitude,packGuideBounds,packDragAttitude,packIdleLift,packLightProjection,packLightSample} from '../src/pack-scene.js';
 const recipes=Array.from({length:58},(_,i)=>({id:'r'+i,name:'Recipe '+i}));
 test('card pack draws five distinct recipes without changing the source',()=>{
  const original=JSON.stringify(recipes),cards=drawRecipePack(recipes,5,[],()=>.4);
@@ -68,3 +68,19 @@ test('restored v20 optical field keeps saturated vertical bloom, bright seam and
  assert.ok(packLightSample(l,span,0,.35)[3]>200);assert.ok(packLightSample(l,span,span/2,0,1,1)[3]>230);
  assert.deepEqual(packLightSample(l,span,0,0,0,1),[0,0,0,0]);assert.deepEqual(packLightSample(packSealLight(0),0,0,0),[0,0,0,0]);
 });
+
+test('封口金色粒子由实际撕开距离触发，爆发一次，消退并复位',()=>{
+ let fills=0
+ const ctx={save(){},restore(){},translate(){},beginPath(){},arc(){},lineTo(){},fill(){fills++;assert.ok(this.globalAlpha>=0&&this.globalAlpha<=1)}}
+ const dust=foilDust()
+ const paint=(span,power,time,depart=0)=>{fills=0;dust.draw(ctx,span,power,time,depart);assert.ok(fills<=68);return fills}
+ assert.equal(paint(0,0,0),0)
+ const a=paint(.5,1,.02)
+ assert.ok(a>0)
+ assert.ok(paint(1,1,.04)>a)
+ assert.ok(paint(1,1,.06,.1)>35)
+ for(let i=1;i<=60;i++)paint(1,1,.06+i*.02,.3)
+ assert.equal(fills,0)
+ assert.equal(paint(0,0,2),0)
+ assert.ok(paint(.5,1,2.02)>0)
+})

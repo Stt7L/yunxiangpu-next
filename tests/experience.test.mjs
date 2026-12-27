@@ -22,7 +22,7 @@ test('新版首页包含一道推荐、四个入口和独立的抽取入口',()=
  assert.match(view,/新建配方 智能导入 价格库 采购清单 我的厨房档案/);assert.match(view,/灵感卡包/)
  assert.equal(h.run('yxTools()').match(/data-action="shopping"/g).length,1)
  assert.equal(h.run('yxSlideList().length'),5)
- assert.equal(h.run('state.prices.length'),219);assert.equal(h.run('sharedRecipes.length'),58)
+ assert.equal(h.run('state.prices.length'),247);assert.equal(h.run('sharedRecipes.length'),94)
 })
 test('访客厨房、昵称问候与编辑个人资料',()=>{
  const h=harness();press(h,'go-recipes');assert.match(main(h),/记下第一道拿手菜/)
@@ -90,8 +90,8 @@ test('复查五个页面、离线资源、导航与价格分类',()=>{
    h.run("openPage("+JSON.stringify(page)+")");const body=h.el('#app').innerHTML;assert.ok(main(h).includes(title))
    assert.equal((body.match(/class="brand-button"/g)||[]).length,1)
    assert.equal((body.match(/class="nav-item/g)||[]).length,8)
-   if(page==='prices'){assert.equal((body.match(/class="price-card"/g)||[]).length,219);assert.equal(new Set([...body.matchAll(/data-category-icon="([^"]+)"/g)].map(x=>x[1])).size,14)}
-   if(page==='discover'){assert.equal((body.match(/class="recipe-card"/g)||[]).length,58);assert.ok(!body.includes('data-action="shared-create"'))}
+   if(page==='prices'){assert.equal((body.match(/class="price-card"/g)||[]).length,247);assert.equal(new Set([...body.matchAll(/data-category-icon="([^"]+)"/g)].map(x=>x[1])).size,14)}
+   if(page==='discover'){assert.equal((body.match(/class="recipe-card"/g)||[]).length,94);assert.ok(!body.includes('data-action="shared-create"'))}
  }
  assert.ok(!/<script[^>]*src=|<link[^>]*href=.*\.css/.test(html))
  for(const k of ['prefers-reduced-motion','prefers-reduced-transparency','safe-area-inset-bottom','data:image/webp;base64,'])assert.ok(html.includes(k))
@@ -172,11 +172,11 @@ test('试用示例显示食谱开头，不覆盖用户已经写下的原文',()=
 
 test('厨房档案使用真实可导航的配方、收藏和共享库数据',()=>{
  const h=harness(),summary=()=>h.run('mintArchive([])').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')
- assert.match(summary(),/0 我的配方 0 我的收藏 58 共享精选/)
- press(h,'favorite','seed_48');assert.match(summary(),/0 我的配方 1 我的收藏 58 共享精选/)
+ assert.match(summary(),/0 我的配方 0 我的收藏 94 共享精选/)
+ press(h,'favorite','seed_48');assert.match(summary(),/0 我的配方 1 我的收藏 94 共享精选/)
  press(h,'go-favorites');assert.match(main(h),/1 份配方/);assert.match(main(h),/轻乳酪/)
  press(h,'go-home');press(h,'go-recipes');assert.match(main(h),/我的厨房/)
- press(h,'go-discover');assert.match(main(h),/58 条结果/)
+ press(h,'go-discover');assert.match(main(h),/94 条结果/)
 })
 test('本周下厨以当地周一开始，同一天只点亮一次，跨周重置',()=>{
  const h=harness()
@@ -221,7 +221,7 @@ test('价格搜索与采购筛选返回原始索引，带来源的修改仍可�
  assert.equal(h.run('priceRows()[0].i'),h.run("state.prices.findIndex(p=>p.name==='纯牛奶')"))
  assert.equal(h.run('priceRows().length'),1)
  assert.notEqual(h.run("priceSlot('蛋奶类','鸡蛋')"),h.run("priceSlot('蛋奶类','纯牛奶')"))
- press(h,'aq-all');assert.equal(h.run('priceRows().length'),219)
+ press(h,'aq-all');assert.equal(h.run('priceRows().length'),247)
 })
 test('目录复用时不能缓存过期单价，重名与改名保持原有匹配逻辑',()=>{
  const h=harness()
@@ -343,4 +343,55 @@ test('新版纸包和卡背使用本地资源，旧场景不进入离线包',()=
  assert.ok(h.run("packDialog().includes(asset('brand/orbit-back'))"))
  assert.ok(h.run("packDialog().includes(asset('brand/orbit'))"))
  assert.ok(h.run("packDialog().includes(asset('brand/orbit-wide'))"))
+})
+
+test('新建菜单删除草稿可取消，确认后重载不恢复，也不影响同名已保存配方',()=>{
+ const h=harness()
+ h.run("state.recipes=[{...freshRecipe(),name:'我的配方'}];state.draft=clone(state.recipes[0]);state.draft.note='未保存的变化';persist()")
+ press(h,'create')
+ assert.match(h.el('#overlay').innerHTML,/aria-label="删除草稿"/)
+ press(h,'discard-draft')
+ assert.match(dialog(h),/删除草稿.*我的配方/)
+ press(h,'close')
+ assert.equal(h.run('overlay.type'),'create')
+ assert.equal(h.run('state.draft.note'),'未保存的变化')
+ press(h,'discard-draft');press(h,'confirm-action')
+ assert.equal(h.run('overlay.type'),'create')
+ assert.doesNotMatch(dialog(h),/继续上次草稿/)
+ const reload=harness(h.saved)
+ assert.equal(reload.run('state.draft'),null)
+ assert.equal(reload.run('state.recipes[0].name'),'我的配方')
+ assert.equal(reload.run('state.recipes[0].note'),'')
+})
+test('空白编辑器不会覆盖原草稿，编辑器取消删除时保留刚输入的改动',()=>{
+ const h=harness()
+ press(h,'manual-create');h.run("draft.name='栗子蛋糕'");press(h,'close')
+ press(h,'manual-create');press(h,'close')
+ assert.equal(h.run('state.draft.name'),'栗子蛋糕')
+ press(h,'resume-draft');h.run("draft.note='刚输入的备注'")
+ assert.match(h.el('#overlay').innerHTML,/data-action="discard-draft"/)
+ press(h,'discard-draft');press(h,'close')
+ assert.equal(h.run('overlay.type'),'editor')
+ assert.equal(h.run('draft.note'),'刚输入的备注')
+ press(h,'discard-draft');press(h,'confirm-action')
+ assert.equal(h.run('draft'),null)
+ assert.equal(harness(h.saved).run('state.draft'),null)
+ assert.doesNotMatch(main(h),/继续编辑/)
+})
+test('首页推荐连续轮播不重复渲染，新增菜品可搜索、抽取、查看改编出处',()=>{
+ const h=harness()
+ const rows=h.el('#app').innerHTML
+ assert.equal((rows.match(/class="yx-story"/g)||[]).length,5)
+ for(let i=1;i<=7;i++){press(h,'yx-next');assert.equal(h.run('yxHeroIndex'),i%5)}
+ assert.equal(h.el('#app').innerHTML,rows)
+ assert.equal(h.run("yxPackCandidates().filter(r=>Number(r.id.slice(5))>=61).length"),36)
+ press(h,'global-search')
+ h.run("syncSearch('干炒牛河')")
+ assert.match(h.el('#globalResults').innerHTML,/干炒牛河/)
+ press(h,'detail','seed_74')
+ assert.match(dialog(h),/改编参考 · 李锦记/)
+ press(h,'close')
+ assert.equal(h.run('overlay.q'),'干炒牛河')
+ press(h,'close')
+ assert.equal(h.run('yxHeroIndex'),2)
 })

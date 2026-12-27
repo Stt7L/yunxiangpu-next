@@ -16,8 +16,8 @@ test('独立 HTML 真实脚本初始化和五个页面模板',()=>{
  const h=harness();assert.match(h.el('#app').innerHTML,/今日推荐/);assert.match(h.el('#app').innerHTML,/智能导入/);assert.match(h.el('#app').innerHTML,/制作记录/);assert.doesNotMatch(h.el('#app').innerHTML,/制作计划/);
  for(const [page,title] of [['recipes','我的厨房'],['prices','原材料价格库'],['discover','共享精选'],['me','我的空间'],['home','今日推荐']]){
   h.run("openPage("+JSON.stringify(page)+")");assert.ok(h.el('#app').innerHTML.includes(title));assert.match(h.el('#app').innerHTML,/class="mobile-nav"/);assert.match(h.el('#app').innerHTML,/class="yx-links"/);
-  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,219);
-  if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,58)
+  if(page==='prices')assert.equal((h.el('#app').innerHTML.match(/class="price-card"/g)||[]).length,247);
+  if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,94)
  }
 });
 test('昵称按时段问候，缺省或未命名账号不泄露邮箱，访客不重复展示大标题',()=>{
@@ -52,8 +52,9 @@ test('无标题食谱粘贴智能导入，食材、制作步骤与备注正确�
  h.run("actions['factor-plus']()");assert.match(h.el('#overlay').innerHTML,/60–67.5 克\(g\)/);
 });
 test('原共享配方另存不修改种子，价格新增和关联核算',()=>{
- const h=harness();h.run("openDetail(SEEDS[0].id)");assert.match(h.el('#overlay').innerHTML,/保存到我的配方/);h.run("actions['copy-recipe']({dataset:{id:SEEDS[0].id}})");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('SEEDS.length'),58);assert.notEqual(h.run('state.recipes[0].id'),h.run('SEEDS[0].id'));
- h.run("actions['new-price']()");h.ctx.formData={name:'验证材料',group:'验证',total:'12',quantity:'2',unit:'千克(kg)',spec:'2kg',source:'测试采购'};h.run("actions['save-price']()");assert.equal(h.run('state.prices.length'),220);assert.equal(h.run("state.prices.find(p=>p.name==='验证材料').unitPrice"),6);assert.equal(h.run('state.priceHistory.length'),1);assert.match(h.el('#overlay').innerHTML,/验证材料/);
+ const h=harness();h.run("openDetail(SEEDS[0].id)");assert.match(h.el('#overlay').innerHTML,/保存到我的配方/);h.run("actions['copy-recipe']({dataset:{id:SEEDS[0].id}})");assert.equal(h.run('state.recipes.length'),1);assert.equal(h.run('SEEDS.length'),94);assert.notEqual(h.run('state.recipes[0].id'),h.run('SEEDS[0].id'));
+ const priceCount=h.run('state.prices.length')
+ h.run("actions['new-price']()");h.ctx.formData={name:'验证材料',group:'验证',total:'12',quantity:'2',unit:'千克(kg)',spec:'2kg',source:'测试采购'};h.run("actions['save-price']()");assert.equal(h.run('state.prices.length'),priceCount+1);assert.equal(h.run("state.prices.find(p=>p.name==='验证材料').unitPrice"),6);assert.equal(h.run('state.priceHistory.length'),1);assert.match(h.el('#overlay').innerHTML,/验证材料/);
 });
 test('打包内容无联网依赖、CSS 断点、可访问性样式和独立存储',()=>{
  assert.doesNotMatch(html,/<script[^>]*src=/);assert.doesNotMatch(html,/<link[^>]*href=.*\.css/);
@@ -134,7 +135,7 @@ test('登录后我的空间仅有一个直接编辑资料入口',()=>{const h=ha
 test('各分类使用食材图标并保留矢量回退，访客灰灯与已登录绿灯独立于同步状态',()=>{
  const h=harness();const ids=JSON.parse(h.run('JSON.stringify(Object.values(categoryArt).map(([icon])=>icon))'));assert.equal(ids.length,14);assert.equal(h.run('new Set(Object.values(INGREDIENT_ICON_PATHS)).size'),14);
  for(const icon of ids)assert.ok(h.run('INGREDIENT_ICON_PATHS['+JSON.stringify(icon)+']'));
- h.run("openPage('prices')");const prices=h.el('#app').innerHTML;assert.equal((prices.match(/class="price-icon ingredient-icon[^"]*"[^>]*><i [^>]*class="(?:aq-food|yx-art yx-art-basket)"/g)||[]).length,219);assert.doesNotMatch(prices,/atlas-icon|ingredient-icons/);
+ h.run("openPage('prices')");const prices=h.el('#app').innerHTML;assert.equal((prices.match(/class="price-icon ingredient-icon[^"]*"[^>]*><i [^>]*class="(?:aq-food|yx-art yx-art-basket)"/g)||[]).length,247);assert.doesNotMatch(prices,/atlas-icon|ingredient-icons/);
  h.run("openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot guest[^>]*><\/span>访客空间/);assert.match(h.el('#app').innerHTML,/guest-avatar-art yx-art yx-art-me/);
  h.run("activeUser={id:'qa-member',email:'test@example.invalid'};cloudSync={phase:'setup'};openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>云享谱会员/);assert.match(h.el('#app').innerHTML,/sync-dot warning/);
  h.run("sharedReady=true;sharedAdmin=true;openPage('me')");assert.match(h.el('#app').innerHTML,/identity-dot signed-in[^>]*><\/span>管理员/);

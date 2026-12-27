@@ -1,5 +1,5 @@
 import { SUPABASE_URL, SUPABASE_PUBLIC_KEY, NEXT_SITE_URL } from './cloud-config.js';
-import { defaultState, sanitizeState, clone, normalizeRecipe } from './core.js?v=37';
+import { defaultState, sanitizeState, clone, normalizeRecipe } from './core.js?v=38';
 
 const WORKSPACE_TABLE='yunxiangpu_next_workspaces';
 const CLOUD_CACHE_PREFIX='yunxiangpu.next.account.v1.';

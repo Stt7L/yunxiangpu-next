@@ -55,39 +55,16 @@ html.profile-top .workspace{background:linear-gradient(180deg,#497be3 0%,#8aacf2
 .taste-switch:before{content:"";position:absolute;inset:-6px}
 .taste-switch svg{transform:rotate(90deg);transition:transform .29s}
 .taste-host.expanded .taste-switch svg{transform:rotate(-90deg)}
-.taste-cloud{
- position:absolute;top:-24px;left:50%;transform:translateX(-50%);width:min(100%,500px);height:calc(100% - 4px);
- opacity:var(--taste-view);transition:opacity var(--taste-speed);overflow:clip;text-align:center;pointer-events:none
-}
-.taste-cloud strong{position:absolute;bottom:0;left:12%;width:76%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#131e3e;font-size:15px;line-height:26px;font-weight:720}
-.taste-parade{position:absolute;inset:0 0 29px;display:grid;place-items:center}
-.taste-dot,.taste-main{
- position:absolute;display:block;width:var(--w,12%);height:auto;aspect-ratio:1;left:var(--x,50%);top:var(--y,50%);
- transform:translate(-50%,-50%) scale(var(--taste-view)) rotate(var(--tilt,0deg));transition:transform var(--taste-speed);
- filter:drop-shadow(1px 2px 0 #fff) drop-shadow(-1px -1px 0 #fff) drop-shadow(0 4px 5px #101b3b16)
-}
-.taste-main{width:36%;max-height:100%;max-width:160px;aspect-ratio:auto;height:100%;display:grid;place-items:center;--tilt:-7deg}
-.taste-piece,.taste-main img{display:block;width:100%;aspect-ratio:1;background:var(--chef-food) 0 0/300% 400% no-repeat}
-.taste-main :is(.taste-piece,img){max-height:100%;height:auto;width:auto;max-width:100%;object-fit:contain;justify-self:stretch}
-.taste-main .taste-piece{height:100%;width:auto;justify-self:center}
-.taste-dot.taste-0{--x:22%;--y:52%;--w:17%;--tilt:12deg}
-.taste-dot.taste-1{--x:79%;--y:33%;--w:15%;--tilt:10deg}
-.taste-dot.taste-2{--x:7%;--y:71%;--w:13%;--tilt:-15deg}
-.taste-dot.taste-3{--x:70%;--y:76%;--w:12%;--tilt:-8deg}
-.taste-dot.taste-4{--x:8%;--y:28%;--w:12%;--tilt:14deg}
-.taste-dot.taste-5{--x:92%;--y:61%;--w:14%;--tilt:-16deg}
-.taste-dot.taste-6{--x:30%;--y:15%;--w:10%;--tilt:-19deg}
-.taste-dot.taste-7{--x:30%;--y:87%;--w:10%;--tilt:15deg}
-.taste-dot.taste-8{--x:93%;--y:17%;--w:8%;--tilt:-8deg}
-.taste-dot.taste-9{--x:81%;--y:85%;--w:9%;--tilt:-10deg}
+.taste-cloud{position:absolute;inset:0;margin:auto;width:min(100%,500px);color:#183564;opacity:var(--taste-view);transition:opacity var(--taste-speed);overflow:clip;text-align:center;pointer-events:none}
+.taste-cloud strong{position:absolute;top:0;left:8%;width:84%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;line-height:25px;letter-spacing:.02em}
+.taste-parade{position:absolute;inset:auto 4.5% 0;height:calc(var(--taste-size,180px) - 26px);overflow:hidden;user-select:none;-webkit-user-select:none}
+.taste-dot,.taste-main{position:absolute;inset:0 auto auto 0;display:block;filter:drop-shadow(1px 1px 0 white) drop-shadow(-1px -1px 0 white) drop-shadow(0 3px 2px #122e6029)}
+.taste-piece,.taste-main img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.taste-piece{background:var(--chef-food) 0 0/300% 400% no-repeat}
 @media(prefers-reduced-motion:no-preference){
- .taste-host.expanded .taste-dot .taste-piece{animation:taste-hover 3.8s ease-in-out infinite alternate}
- .taste-host.expanded .taste-dot:nth-child(2n) .taste-piece{animation-delay:-2s}
- .taste-host.expanded .taste-main{animation:taste-land .51s cubic-bezier(.23,.85,.18,1.12)}
+ .expanded .taste-dot,.expanded .taste-main{pointer-events:auto;cursor:grab;touch-action:none}
+ .expanded .taste-parade:has(:active){cursor:grabbing}
 }
-@keyframes taste-hover{to{transform:translateY(-4px) rotate(6deg)}}
-@keyframes taste-land{0%{scale:.94}58%{scale:1.055}100%{scale:1}}
-
 
 /* Search is one top-aligned layer, with the field outside the result scroller. */
 #overlay .overlay-backdrop:has(.pearl-search){align-items:flex-start;padding:0;background:#12172438;animation:none;backdrop-filter:none;-webkit-backdrop-filter:none}
