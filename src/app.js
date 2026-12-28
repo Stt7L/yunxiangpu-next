@@ -1,5 +1,5 @@
 import { kitchenFlavor,tasteSummary,collectionNames,earnedSeal,clockLimit,clockSeconds,clockText,stepClocks } from './kitchen.js?v=38';
-import { bindGlassDock,bindTastePull,guardTouchZoom } from './gestures.js?v=38';
+import { bindGlassDock,bindTastePull,guardTouchZoom } from './gestures.js?v=40';
 import { ASSETS } from './assets.js?v=38';
 import { ICON_PATHS, INGREDIENT_ICON_PATHS } from './icons.js?v=19';
 import { motionAllowed, playMotion, cancelMotion, spring, revealIn, stopReveal, prepareImages, numberSnapshot, animateNumbers, animateValue } from './motion.js';
@@ -236,8 +236,12 @@ function packDialog(){
 }
 
 
-function homeDaypart(hour){
- return hour>=5&&hour<11?'早上好':hour>=11&&hour<14?'中午好':hour>=14&&hour<18?'下午好':hour>=18&&hour<23?'晚上好':'夜深了';
+function homeGreeting(hour){
+ if(hour>=23||hour<5)return '<h1 class="yx-late">夜深了，<span>来点夜宵吗？</span></h1>'
+ const name=state.profile?.name||activeUser?.user_metadata?.display_name||(activeUser?'朋友':'')
+ if(!name)return '<h1>今天，吃点什么？</h1>'
+ const greeting=hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好'
+ return '<h1 class="yx-hello">'+greeting+'，<span>'+esc(name)+'</span></h1>'
 }
 
 const yxLocal='yunxiangpu.next.ui33.'
@@ -352,127 +356,151 @@ function yxPackCandidates(){
  return sharedRecipes.filter(r=>yxGroup(r)==='食谱')
 }
 function yxSlideList(){return yxShared().filter(r=>yxGroup(r)==='食谱'&&getCover(r)).slice(0,5)}
+function dailyMeta(r){return r.category+' · '+r.ingredients.length+' 项食材 · '+r.steps.length+' 步'}
 function yxHero(){
  const arr=yxSlideList(),n=arr.length
  if(!n)return `<button class="yx-draft" data-action="open-text-import">${I('book',22)}导入一份食谱</button>`
  yxHeroIndex=(yxHeroIndex%n+n)%n
+ const current=arr[yxHeroIndex]
  return `<div class="daily-title"><h2>今日推荐</h2><button class="mint-next" data-action="yx-next">换一份 ${I('chevron',14)}</button></div>
-   <div class="daily-window"><div class="daily-reel">${arr.map((r,index)=>{
-    const pos=(index-yxHeroIndex+n)%n
-    return `<button class="yx-story" data-action="detail" data-id="${esc(r.id)}" ${pos?'inert aria-hidden="true"':'aria-label="查看'+esc(r.name)+'"'} style="left:${(pos>n/2?pos-n:pos)*100}%">
-    <span class="story-info"><strong>${esc(r.name)}</strong>
-    <small>${esc(r.category)} · ${r.ingredients.length} 项食材 · ${r.steps.length} 步</small>
+   <button type="button" class="daily-window yx-story" data-action="detail" data-id="${esc(current.id)}" aria-label="查看${esc(current.name)}">
+    <span class="daily-reel" aria-hidden="true">${arr.map((r,index)=>{
+     const pos=(index-yxHeroIndex+n)%n
+     return `<span class="recipe-cover story-photo" ${pos?'':'data-current'} style="left:${(pos>n/2?pos-n:pos)*100}%"><img src="${esc(getCover(r))}" alt="" fetchpriority="${pos?'auto':'high'}" draggable="false"></span>`
+    }).join('')}</span>
+    <span class="story-info"><strong>${esc(current.name)}</strong>
+    <small>${esc(dailyMeta(current))}</small>
     <b>查看做法 ${I('chevron',13)}</b></span>
-    <span class="recipe-cover story-photo"><img src="${esc(getCover(r))}" alt="" fetchpriority="${pos?'auto':'high'}" draggable="false"></span>
-   </button>`
-   }).join('')}</div></div>
+   </button>
    <div class="daily-dots" aria-label="切换推荐">
     ${arr.map((k,i)=>`<button aria-label="第 ${i+1} 份，${esc(k.name)}" data-action="yx-slide" data-index="${i}" aria-pressed="${i===yxHeroIndex}"><i></i></button>`).join('')}
    </div>`
 }
 function yxChangeSlide(i){
- const arr=yxSlideList(),n=arr.length
+ const n=yxSlideList().length
  if(n<2)return
  yxHeroIndex=(i+n)%n
- const stage=app.querySelector('.daily-window')
- stage?.slideTo?.(yxHeroIndex)
+ app.querySelector('.daily-window')?.slideTo?.(yxHeroIndex)
 }
-// All slides stay decoded and attached. Only the track moves during a gesture.
-// After settling, recycle *positions* outside the crop, never the visible image.
+// A single stationary button owns the gesture, caption and detail action.
+// Only the photo strip moves. Reposition decoded photos outside the crop.
 function bindDaily(root){
- const box=root?.querySelector?.('.daily-window'),track=box?.firstElementChild
- if(!track||track.children.length<2)return
- const slides=[...track.children],n=slides.length,dots=root.querySelectorAll('.daily-dots button')
+ const box=root?.querySelector?.('.daily-window'),track=box?.querySelector?.('.daily-reel')
+ if(!track?.children?.length||track.children.length<2)return
+ const photos=[...track.children],n=photos.length,dots=root.querySelectorAll('.daily-dots button')
+ const recipes=yxSlideList(),title=box.querySelector('strong'),meta=box.querySelector('small')
  let active=yxHeroIndex,destination=active,touch=null,anim=null,offset=0,block=0
  const shift=x=>'translate3d('+x+'%,0,0)'
- function arrange(dir=1){
+ function arrange(){
   track.style.transform='none'
-  slides.forEach((el,i)=>{
+  photos.forEach((el,i)=>{
    const p=(i-active+n)%n
-   el.style.left=100*(n===2&&p?dir:p>n/2?p-n:p)+'%'
-   el.inert=!!p
-   el.setAttribute('aria-hidden',String(!!p))
-   if(!p)el.setAttribute('aria-label','查看'+el.querySelector('strong').textContent)
+   el.style.left=100*(p>n/2?p-n:p)+'%'
+   el.toggleAttribute('data-current',!p)
   })
  }
- function stop(){
-  if(!anim)return
-  anim.cancel();anim=null
+ function commit(){
+  anim?.cancel();anim=null
   active=destination;offset=0;arrange()
+  const r=recipes[active]
+  if(box.dataset.id!==r.id){
+   box.dataset.id=r.id
+   box.setAttribute('aria-label','查看'+r.name)
+   title.textContent=r.name
+   meta.textContent=dailyMeta(r)
+  }
+ }
+ function placeNear(i,dir){
+  const neighbor=photos.find(el=>parseFloat(el.style.left)===dir*100)
+  if(neighbor)neighbor.style.left=photos[i].style.left
+  photos[i].style.left=dir*100+'%'
  }
  box.slideTo=i=>{
-  // A fast series of dot taps only queues its last destination. Never swap a
-  // partly visible slide while the compositor is still moving the previous one.
+  // Consecutive dot presses only queue the final request.
   if(anim||touch)return
   destination=i
-  const step=i===active?0:((i-active+n)%n<=n/2?1:-1)
-  if(n===2&&step&&offset>0)slides[i].style.left='-100%'
-  const dir=n===2&&offset>0?-1:step
-  if(step&&parseFloat(slides[i].style.left)!==dir*100){
-   const near=slides[(active+dir+n)%n]
-   near.style.left=slides[i].style.left;slides[i].style.left=dir*100+'%'
-  }
+  let dir=i===active?0:((i-active+n)%n<=n/2?1:-1)
+  if(n===2&&dir&&offset)dir=-Math.sign(offset)
+  if(dir)placeNear(i,dir)
   dots.forEach((el,j)=>el.setAttribute('aria-pressed',String(j===i)))
-  if(!motionAllowed()||!track.animate){active=i;offset=0;arrange();return}
+  if(!motionAllowed()||!track.animate||(!dir&&!offset)){commit();return}
   const from=offset;offset=0
   anim=track.animate([{transform:shift(from)},{transform:shift(-dir*100)}],{duration:Math.min(350,165+Math.abs(dir*100+from)*1.82),easing:'cubic-bezier(.2,.75,.22,1)',fill:'forwards'})
   const a=anim
   a.onfinish=()=>{
-   if(anim!==a)return
-   stop()
+   if(anim!==a||!box.isConnected)return
+   commit()
    if(active!==yxHeroIndex)box.slideTo(yxHeroIndex)
   }
  }
+ function interrupt(){
+  if(!anim)return
+  const pos=(track.getBoundingClientRect().left-box.getBoundingClientRect().left)/box.clientWidth*100
+  const w=parseFloat(photos[destination].style.left),old=active
+  yxHeroIndex=destination
+  commit()
+  offset=pos+w
+  if(w)placeNear(old,-Math.sign(w))
+  track.style.transform=shift(offset)
+ }
  box.addEventListener('pointerdown',e=>{
-  if(touch||e.button!==0||!e.isPrimary)return
-  if(anim){
-   const percent=(track.getBoundingClientRect().left-box.getBoundingClientRect().left)/box.clientWidth*100
-   const w=parseFloat(slides[destination].style.left),old=active
-   yxHeroIndex=destination
-   stop();offset=percent+w
-   // On a non-adjacent dot jump the old picture still occupies the trailing edge.
-   const side=-Math.sign(w),behind=slides.find(el=>parseFloat(el.style.left)===side*100)
-   if(w&&behind&&behind!==slides[old]){
-    behind.style.left=slides[old].style.left;slides[old].style.left=side*100+'%'
-   }else if(n===2&&w)slides[old].style.left=side*100+'%'
-   track.style.transform=shift(offset)
-  }
+  if(touch||e.button!==0||!e.isPrimary||!box.clientWidth)return
   block=0
-  touch={id:e.pointerId,x:e.clientX,y:e.clientY,width:box.clientWidth,at:e.timeStamp,start:offset}
+  touch={id:e.pointerId,x:e.clientX,y:e.clientY,width:box.clientWidth,at:e.timeStamp}
+  // Capture before the first move, on the same node that was hit. A child
+  // losing implicit touch capture must never terminate a horizontal swipe.
+  box.setPointerCapture?.(e.pointerId)
  })
- box.addEventListener('pointermove',e=>{
+ function move(e){
   if(touch?.id!==e.pointerId)return
   const dx=e.clientX-touch.x,dy=e.clientY-touch.y
   if(!touch.drag){
-   if(Math.max(Math.abs(dx),Math.abs(dy))<5)return
-   if(Math.abs(dx)<Math.abs(dy)){end(e,true);return}
-   touch.drag=true;box.setPointerCapture?.(e.pointerId)
+   if(Math.max(Math.abs(dx),Math.abs(dy))<6)return
+   if(Math.abs(dx)<=Math.abs(dy)){touch=null;block=performance.now()+350;return}
+   interrupt()
+   touch.drag=true;touch.start=offset
+   box.classList.add('sliding')
   }
   offset=Math.min(100,Math.max(-100,touch.start+dx/touch.width*100))
-  if(n===2)slides[1-active].style.left=offset>0?'-100%':'100%'
+  if(n===2)photos[1-active].style.left=offset>0?'-100%':'100%'
   track.style.transform=shift(offset)
- })
- function end(e,cancel){
+ }
+ function end(e,cancel=false){
   if(touch?.id!==e.pointerId)return
+  if(!cancel)move(e)
+  if(!touch)return
   const t=touch;touch=null
-  if(!t.drag&&!offset){if(active!==yxHeroIndex)box.slideTo(yxHeroIndex);return}
+  box.classList.remove('sliding')
+  if(!t.drag){if(active!==yxHeroIndex)box.slideTo(yxHeroIndex);return}
   block=performance.now()+350
   const fast=Math.abs(e.clientX-t.x)>18&&e.timeStamp-t.at<225
-  const next=!cancel&&t.drag&&(Math.abs(offset)>21||fast)
-  yxChangeSlide(active-(next?Math.sign(offset):0))
+  const next=!cancel&&(Math.abs(offset)*t.width/100>=Math.min(84,t.width*.18)||fast)
+  const neighbor=next&&photos.findIndex(el=>parseFloat(el.style.left)===-Math.sign(offset)*100)
+  yxChangeSlide(next&&neighbor>=0?neighbor:active)
  }
- for(const event of ['pointerup','pointercancel','lostpointercapture','pointerleave'])box.addEventListener(event,e=>{
-  if(event==='pointerleave'&&touch?.drag)return
-  end(e,event!=='pointerup')
- })
+ box.addEventListener('pointermove',move)
+ box.addEventListener('pointerup',e=>end(e))
+ box.addEventListener('pointercancel',e=>end(e,true))
+ box.addEventListener('lostpointercapture',e=>{if(e.target===box)end(e,true)})
+ box.addEventListener('pointerleave',e=>{if(!box.hasPointerCapture?.(e.pointerId))end(e,true)})
  box.addEventListener('click',e=>{if(anim||e.detail&&performance.now()<block){e.preventDefault();e.stopPropagation()}},true)
  box.addEventListener('keydown',e=>{
   if(!['ArrowLeft','ArrowRight'].includes(e.key))return
-  e.preventDefault();if(anim)return
-  yxChangeSlide(active+(e.key==='ArrowRight'?1:-1))
-  const focus=()=>slides[yxHeroIndex].focus({preventScroll:true})
-  if(anim)anim.finished.then(focus,()=>{});else focus()
+  e.preventDefault()
+  if(!touch)yxChangeSlide(yxHeroIndex+(e.key==='ArrowRight'?1:-1))
  })
+ // Horizontal trackpad gestures switch once per flick. Leave page scrolling alone.
+ let wheelAt=-Infinity,wheelX=0,wheelFired=false
+ box.addEventListener('wheel',e=>{
+  if(touch||e.ctrlKey||Math.abs(e.deltaX)<=Math.abs(e.deltaY))return
+  if(e.cancelable)e.preventDefault()
+  if(e.timeStamp-wheelAt>160){wheelX=0;wheelFired=false}
+  wheelAt=e.timeStamp
+  if(wheelFired)return
+  wheelX+=e.deltaX*(e.deltaMode===1?16:e.deltaMode===2?box.clientWidth:1)
+  if(Math.abs(wheelX)<32)return
+  wheelFired=true;yxChangeSlide(yxHeroIndex+Math.sign(wheelX))
+ },{passive:false})
 }
 
 function yxTools(){
@@ -504,15 +532,14 @@ function mintArchive(recent){
   </section>`
 }
 function homeRecent(recent){return `${recent.length?`<section class="yx-section">${sectionTitle('最近打开','','yx-recent','查看全部')}<div class="yx-history">${recent.map(r=>`<button data-action="detail" data-id="${r.id}">${coverHTML(r,'small-cover')}<span><strong>${esc(r.name)}</strong><small>${esc(r.category)} · ${r.steps.length?r.steps.length+' 步':r.ingredients.length+' 项食材'}</small></span></button>`).join('')}</div></section>`:''}`}
-function home(){
+function home(hour=new Date().getHours()){
  const recent=state.recent.map(findRecipe).filter(Boolean).slice(0,4)
- const user=state.profile?.name||activeUser?.user_metadata?.display_name||(activeUser?'朋友':'')
  const story=yxHero()
  const recommended=new Set(yxSlideList().map(r=>r.id))
  const featured=yxShared().filter(r=>!recommended.has(r.id)&&yxGroup(r)==='食谱')
  const more=featured.filter(r=>getCover(r)).slice(0,8)
  return `<div class="mint-dashboard start">
-   <div class="start-stack"><section class="salute">${user?`<h1 class="yx-hello">${esc(homeDaypart(new Date().getHours()))}，<span>${esc(user)}</span></h1>`:'<h1>今天，吃点什么？</h1>'}
+   <div class="start-stack"><section class="salute">${homeGreeting(hour)}
     <button data-action="go-discover">逛逛共享库 ${I('chevron',15)}</button>${scene('kitchen')}
    </section>
    ${yxResumeRow()}${yxDraft()}
@@ -641,16 +668,17 @@ function profileTaste(){
  // Prefer a personal category. Every remaining item is decoration, not an invented count.
  const secondary=[...new Set([...summary.slice(1).map(row=>row.food),1,3,5,0,6,2,4,7,11,8,9,10])].filter(slot=>slot!==winner?.food)
  const sticker=slot=>`<i class="taste-piece" aria-hidden="true" style="background-position:${slot%3*50}% ${Math.floor(slot/3)*100/3}%"></i>`
- const tied=summary.filter(r=>r.count===winner.count)
- const title=winner?(tied.length>1?tied.slice(0,2).map(r=>r.name).join('、')+(tied.length>2?'等':'')+'各 '+winner.count+' 份':winner.name+' × '+winner.count):'从第一份配方开始'
+ const tied=summary.filter(r=>r.count===winner?.count)
+ const label=tied.map(r=>r.name+' '+r.count+' 份').join('、')
+ const count=winner?`<span class="taste-count${winner.count>=100?' compact':''}">×${winner.count}</span>`:''
  return `<div class="taste-host">
  <button type="button" class="taste-switch" aria-expanded="false" aria-controls="taste-cloud" aria-label="展开或收起我的口味">
  <span>我的口味</span>${I('chevron',13)}</button>
- <div class="taste-cloud" id="taste-cloud" aria-hidden="true">
+ <div class="taste-cloud" id="taste-cloud" aria-hidden="true"${winner?' role="img" aria-label="'+esc(label)+'"':''}>
  <div class="taste-parade" aria-hidden="true">
  ${[...secondary,...secondary.slice(0,5)].slice(0,16).map((slot,i)=>`<span class="taste-dot taste-${i}">${sticker(slot)}</span>`).join('')}
- <div class="taste-main">${winner?sticker(winner.food):`<img src="${asset('brand/cloud-1')}" alt="">`}</div>
- </div><strong title="${esc(tied.map(r=>r.name+' × '+r.count).join('、'))}">${esc(title)}</strong></div>
+ <div class="taste-main" data-food="${winner?.food??''}">${winner?sticker(winner.food)+count:`<img src="${asset('brand/cloud-1')}" alt="">`}</div>
+ </div>${winner?'':'<strong>从第一份配方开始</strong>'}</div>
  </div>`
 }
 function bindWorkspace(main){
@@ -1586,7 +1614,7 @@ function aqReturnHome(mark,top){
 
 function yxOpenFromCard(button,fromPack=false){
  const rid=button.dataset.id
- const cover=button.querySelector?.('.recipe-cover,.pack-card-image')
+ const cover=button.querySelector?.('.story-photo[data-current]')||button.querySelector?.('.recipe-cover,.pack-card-image')
  aqFinishFlight()
  if(!cover||overlay&&!fromPack||!findRecipe(rid)||!motionAllowed())return openDetail(rid,fromPack)
  let origin=cover

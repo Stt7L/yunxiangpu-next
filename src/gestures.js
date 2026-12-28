@@ -65,6 +65,8 @@ export function stepTaste(bodies,w,h,held=null){
   b.vy+=dt*1850
   b.y+=b.vy*dt;b.x+=b.vx*dt
   b.angle+=b.spin*dt;b.spin*=.98
+  // The lead sticker can rock on impact, but its count should settle upright.
+  if(b===bodies[0])b.angle+=(-.17-b.angle)*9*dt
  }
  for(let k=0;k<5;k++){
   for(let i=0;i<bodies.length;i++){
@@ -116,7 +118,7 @@ function tastePlayground(stage){
   const dt=Math.min(100,Math.max(0,now-last));acc+=dt;elapsed+=dt;last=now
   while(acc>=1000/120){stepTaste(bodies,width,height,drag?.body);acc-=1000/120}
   paint()
-  still=!drag&&bodies.every(b=>Math.abs(b.vy)<21&&Math.abs(b.vx)<4&&Math.abs(b.spin)<.25)?still+1:0
+  still=!drag&&Math.abs(bodies[0].angle+.17)<.02&&bodies.every(b=>Math.abs(b.vy)<21&&Math.abs(b.vx)<4&&Math.abs(b.spin)<.25)?still+1:0
   if(still<16&&(drag||elapsed<3000))raf=requestAnimationFrame(frame)
  }
  function wake(){

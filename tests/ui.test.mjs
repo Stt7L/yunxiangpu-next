@@ -20,18 +20,25 @@ test('独立 HTML 真实脚本初始化和五个页面模板',()=>{
   if(page==='discover')assert.equal((h.el('#app').innerHTML.match(/class="recipe-card"/g)||[]).length,94)
  }
 });
-test('昵称按时段问候，缺省或未命名账号不泄露邮箱，访客不重复展示大标题',()=>{
+test('白天按时段问候，23 点至次日 5 点前只问夜宵，不显示昵称或邮箱',()=>{
  const h=harness()
- assert.ok(!h.run('home()').includes('yx-hello'))
- for(const [hour,greeting] of [[6,'早上好'],[12,'中午好'],[15,'下午好'],[20,'晚上好'],[1,'夜深了']]){
-   assert.equal(h.run('homeDaypart('+hour+')'),greeting)
- }
+ const intro=hour=>h.run("home("+hour+").split('</h1>')[0]").split('<h1').at(-1)
+ assert.match(intro(8),/今天，吃点什么？/)
+ const night=()=>{for(const hour of [23,0,1,4]){
+   const greeting=intro(hour)
+   assert.match(greeting,/夜深了，<span>来点夜宵吗？<\/span>/)
+   assert.doesNotMatch(greeting,/朋友|云仔|雷霆|昵称|@example/)
+ }}
+ night()
  h.run("state.profile.name='雷霆的乐子';activeUser={id:'qa-member',email:'test@example.invalid'}")
- const intro=()=>h.run("home().split('</h1>')[0]").slice(0,180)
- assert.match(intro(),/好，<span>雷霆的乐子|夜深了，<span>雷霆的乐子/)
- const first=intro();h.run('renderMain()');assert.equal(first,intro())
- h.run("state.profile.name='<云仔>'");assert.match(intro(),/&lt;云仔&gt;/)
- h.run("state.profile.name=''");assert.match(intro(),/朋友/);assert.doesNotMatch(intro(),/@example/)
+ for(const [hour,greeting] of [[5,'早上好'],[11,'中午好'],[14,'下午好'],[18,'晚上好'],[22,'晚上好']]){
+   assert.ok(intro(hour).includes(greeting+'，<span>雷霆的乐子</span>'))
+ }
+ night()
+ const first=intro(9);h.run('renderMain()');assert.equal(first,intro(9))
+ h.run("state.profile.name='<云仔>'");assert.match(intro(13),/&lt;云仔&gt;/)
+ h.run("state.profile.name=''");assert.match(intro(12),/朋友/);assert.doesNotMatch(intro(12),/@example/)
+ h.run("activeUser.user_metadata={display_name:'昵称'}");night()
  h.run("activeUser=null");assert.ok(!h.run('home()').includes('yx-hello'))
 })
 test('导入配方、保存、倍数、采购清单、收藏、制作模式',()=>{

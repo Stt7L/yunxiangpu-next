@@ -56,11 +56,21 @@ html.profile-top .workspace{background:linear-gradient(180deg,#497be3 0%,#8aacf2
 .taste-switch svg{transform:rotate(90deg);transition:transform .29s}
 .taste-host.expanded .taste-switch svg{transform:rotate(-90deg)}
 .taste-cloud{position:absolute;inset:0;margin:auto;width:min(100%,500px);color:#183564;opacity:var(--taste-view);transition:opacity var(--taste-speed);overflow:clip;text-align:center;pointer-events:none}
-.taste-cloud strong{position:absolute;top:0;left:8%;width:84%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;line-height:25px;letter-spacing:.02em}
+.taste-cloud>strong{position:absolute;top:0;left:8%;width:84%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;line-height:25px;letter-spacing:.02em}
 .taste-parade{position:absolute;inset:auto 4.5% 0;height:calc(var(--taste-size,180px) - 26px);overflow:hidden;user-select:none;-webkit-user-select:none}
+.taste-cloud[role=img] .taste-parade{height:var(--taste-size,180px)}
 .taste-dot,.taste-main{position:absolute;inset:0 auto auto 0;display:block;filter:drop-shadow(1px 1px 0 white) drop-shadow(-1px -1px 0 white) drop-shadow(0 3px 2px #122e6029)}
 .taste-piece,.taste-main img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
 .taste-piece{background:var(--chef-food) 0 0/300% 400% no-repeat}
+/* The slice fills the bottom of its tile, below the round collision boundary. */
+.taste-main[data-food="1"]{translate:0 -12.5%}
+.taste-count{
+ position:absolute;left:80%;top:64%;transform:translate(-50%,-50%) rotate(-38deg);
+ color:#0b0b11;font:900 clamp(22px,calc(var(--taste-size,180px)*.15),33px)/1 "Arial Black",-apple-system,BlinkMacSystemFont,Arial,sans-serif;
+ font-variant-numeric:tabular-nums;letter-spacing:-.055em;white-space:nowrap;pointer-events:none;
+ -webkit-text-stroke:.145em #fff;paint-order:stroke fill
+}
+.taste-count.compact{font-size:clamp(16px,calc(var(--taste-size,180px)*.102),23px);left:73%;top:59%}
 @media(prefers-reduced-motion:no-preference){
  .expanded .taste-dot,.expanded .taste-main{pointer-events:auto;cursor:grab;touch-action:none}
  .expanded .taste-parade:has(:active){cursor:grabbing}

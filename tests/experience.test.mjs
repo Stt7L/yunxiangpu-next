@@ -26,7 +26,9 @@ test('新版首页包含一道推荐、四个入口和独立的抽取入口',()=
 })
 test('访客厨房、昵称问候与编辑个人资料',()=>{
  const h=harness();press(h,'go-recipes');assert.match(main(h),/记下第一道拿手菜/)
- h.run("state.profile.name='雷霆的乐子';openPage('home')");assert.match(main(h),/，\s*雷霆的乐子/)
+ h.run("state.profile.name='雷霆的乐子';openPage('home')")
+ assert.match(h.run('home(8)'),/早上好，<span>雷霆的乐子/)
+ assert.match(h.run('home(23)'),/夜深了，<span>来点夜宵吗？/)
  h.run("openPage('me')");press(h,'edit-profile');assert.match(dialog(h),/编辑个人资料/)
 })
 test('工艺表、配比与做法可分别查看，不把总重标成第一步',()=>{
@@ -381,7 +383,11 @@ test('空白编辑器不会覆盖原草稿，编辑器取消删除时保留刚�
 test('首页推荐连续轮播不重复渲染，新增菜品可搜索、抽取、查看改编出处',()=>{
  const h=harness()
  const rows=h.el('#app').innerHTML
- assert.equal((rows.match(/class="yx-story"/g)||[]).length,5)
+ assert.equal((rows.match(/class="daily-window yx-story"/g)||[]).length,1)
+ assert.equal((rows.match(/class="recipe-cover story-photo"/g)||[]).length,5)
+ assert.equal((rows.match(/查看做法/g)||[]).length,1)
+ assert.ok(rows.indexOf('class="story-info"')>rows.lastIndexOf('class="recipe-cover story-photo"'))
+ assert.match(rows,/<\/span><\/span>\s*<span class="story-info">/)
  for(let i=1;i<=7;i++){press(h,'yx-next');assert.equal(h.run('yxHeroIndex'),i%5)}
  assert.equal(h.el('#app').innerHTML,rows)
  assert.equal(h.run("yxPackCandidates().filter(r=>Number(r.id.slice(5))>=61).length"),36)
@@ -414,4 +420,104 @@ test('成本页展示全部材料和待确认原因，别名可从价格库及�
  assert.match(h.run("searchResults('干葱头')"),/红葱头/);
  assert.equal(h.run("costText(recipeCosts({ingredients:[{name:'缺价',amount:2,unit:'g'}]},state.prices))"),'—');
  assert.equal(h.run("costText(recipeCosts({ingredients:[{name:'手填免费',amount:2,unit:'g',override:0}]},state.prices))"),'¥0.00');
+})
+
+test('我的口味把真实倍数放在主贴纸里，空厨房和装饰图不虚构数量',()=>{
+ const h=harness()
+ assert.match(h.run('profileTaste()'),/从第一份配方开始/)
+ assert.doesNotMatch(h.run('profileTaste()'),/taste-count/)
+ h.run("state.recipes=Array.from({length:4},()=>({category:'蛋糕'}))")
+ const rendered=h.run('profileTaste()')
+ assert.match(rendered,/class="taste-main" data-food="1"><i class="taste-piece"[^>]+background-position:50% 0%"><\/i><span class="taste-count">×4<\/span><\/div>/)
+ assert.match(rendered,/aria-label="蛋糕 4 份"/)
+ assert.doesNotMatch(rendered,/<strong|蛋糕\s*×/)
+ assert.equal((rendered.match(/class="taste-count/g)||[]).length,1)
+ h.run("state.recipes.push(...Array.from({length:4},()=>({category:'面包'})))")
+ assert.match(h.run('profileTaste()'),/aria-label="蛋糕 4 份、面包 4 份"/)
+ h.run("state.recipes=Array.from({length:123},()=>({category:'甜品'}))")
+ assert.match(h.run('profileTaste()'),/taste-count compact">×123</)
+})
+
+function dailyHarness(count=5){
+ const h=harness(),events={},caption={},meta={},frames=[]
+ h.ctx.performance={now:()=>100}
+ h.run('sharedRecipes=yxSlideList().slice(0,'+count+')')
+ const recipes=h.run('yxSlideList()')
+ const photos=recipes.map((_,i)=>({style:{left:100*(i>count/2?i-count:i)+'%'},
+  toggleAttribute(key,v){this[key]=v}
+ }))
+ const dots=photos.map(()=>({setAttribute(key,v){this[key]=v}}))
+ const track={children:photos,style:{},animate(steps){
+   const a={steps,cancel(){this.cancelled=true}}
+   frames.push(a);return a
+ },getBoundingClientRect:()=>({left:-240})}
+ const box={clientWidth:340,isConnected:true,dataset:{id:recipes[0].id},classList:{add(){},remove(){}},
+  querySelector:k=>({'.daily-reel':track,strong:caption,small:meta})[k],
+  addEventListener(k,fn){events[k]=fn},setAttribute(k,v){this[k]=v},
+  setPointerCapture(id){this.captured=id},hasPointerCapture(id){return this.captured===id},
+  getBoundingClientRect:()=>({left:0})}
+ const root=h.el('#app')
+ root.querySelector=k=>k==='.daily-window'?box:null
+ root.querySelectorAll=()=>dots
+ h.run('bindDaily(app)')
+ const fire=(type,x,y=20,at=100,extra={})=>events[type]({type,target:box,button:0,isPrimary:true,pointerId:7,pointerType:'touch',clientX:x,clientY:y,timeStamp:at,...extra})
+ const finish=()=>frames.at(-1).onfinish()
+ return {h,box,track,photos,dots,caption,meta,recipes,frames,fire,finish}
+}
+test('触摸捕获转移不打断横滑，文字停留原位，落位时同步做法入口与当前封面',()=>{
+ const {h,box,track,photos,dots,caption,meta,recipes,frames,fire,finish}=dailyHarness()
+ fire('pointerdown',288)
+ assert.equal(box.captured,7)
+ fire('pointermove',270)
+ fire('lostpointercapture',270,20,109,{target:photos[0]})
+ fire('pointermove',118)
+ assert.equal(track.style.transform,'translate3d(-50%,0,0)')
+ assert.equal(box.dataset.id,recipes[0].id)
+ assert.equal(frames.length,0)
+ fire('pointerup',118,20,480)
+ assert.equal(frames[0].steps[1].transform,'translate3d(-100%,0,0)')
+ assert.equal(box.dataset.id,recipes[0].id)
+ finish()
+ assert.equal(h.run('yxHeroIndex'),1)
+ assert.equal(caption.textContent,recipes[1].name)
+ assert.equal(meta.textContent,h.run('dailyMeta(yxSlideList()[1])'))
+ assert.equal(box.dataset.id,recipes[1].id)
+ assert.equal(box['aria-label'],'查看'+recipes[1].name)
+ assert.equal(photos[1]['data-current'],true)
+ assert.equal(dots[1]['aria-pressed'],'true')
+ let prevented=false
+ const click=()=>fire('click',118,20,490,{detail:1,preventDefault(){prevented=true},stopPropagation(){}})
+ click();assert.equal(prevented,true)
+ prevented=false;fire('pointerdown',120);fire('pointerup',120);click()
+ assert.equal(prevented,false)
+})
+test('推荐图纵滑让给页面，短拖和取消归位，快速右划首尾循环，键盘及触控板可切换',()=>{
+ const {h,box,recipes,frames,fire,finish}=dailyHarness()
+ fire('pointerdown',60);fire('pointermove',65,100);fire('pointerup',65,150)
+ assert.equal(frames.length,0)
+ for(const end of ['pointerup','pointercancel','lostpointercapture']){
+  fire('pointerdown',50);fire('pointermove',end==='pointerup'?70:210)
+  fire(end,70,20,500);finish()
+  assert.equal(box.dataset.id,recipes[0].id)
+ }
+ fire('pointerdown',60);fire('pointerup',91,21,168);finish()
+ assert.equal(h.run('yxHeroIndex'),4)
+ fire('keydown',0,0,200,{key:'ArrowRight',preventDefault(){}});finish()
+ assert.equal(h.run('yxHeroIndex'),0)
+ for(const at of [260,290,320])fire('wheel',0,0,at,{deltaX:50,deltaY:2})
+ finish()
+ assert.equal(box.dataset.id,recipes[1].id)
+ fire('wheel',0,0,730,{deltaX:-5,deltaY:66})
+ assert.equal(h.run('yxHeroIndex'),1)
+})
+test('快速反向重拖与两张图循环都能正确吸附，减少动态效果时不等待动画',()=>{
+ const {h,box,recipes,frames,fire,finish}=dailyHarness(2)
+ fire('pointerdown',260);fire('pointermove',60);fire('pointerup',60)
+ fire('pointerdown',62);fire('pointermove',224);fire('pointerup',224)
+ assert.ok(frames[0].cancelled);finish()
+ assert.equal(box.dataset.id,recipes[0].id)
+ h.ctx.matchMedia=()=>({matches:true})
+ fire('pointerdown',60);fire('pointermove',220);fire('pointerup',220)
+ assert.equal(box.dataset.id,recipes[1].id)
+ assert.equal(frames.length,2)
 })

@@ -104,13 +104,13 @@ test('新版入口、离线缓存与九枚实际贴图配套',()=>{
  for(const file of core)assert.ok(existsSync(new URL('../'+file.split('?')[0],import.meta.url)),file)
  assert.ok(core.includes('./src/table.js?v=39'))
  for(let i=61;i<=96;i++)assert.ok(core.includes('./public/covers/RecipeCover'+i+'.webp'))
- assert.ok(core.includes('./src/gestures.js?v=38'))
+ assert.ok(core.includes('./src/gestures.js?v=40'))
  assert.ok(core.includes('./src/kitchen.js?v=38'))
- assert.ok(core.includes('./src/pearl.css?v=38'))
+ assert.ok(core.includes('./src/pearl.css?v=40'))
  for(const name of ['foil-azure','orbit','orbit-wide','orbit-back','atelier',...Array.from({length:6},(_,i)=>'cloud-'+i),...Array.from({length:9},(_,i)=>'utensil-'+i)])
    assert.ok(core.includes('./public/brand/'+name+'.webp'),name)
  for(const entry of ['studio.css','app.js','assets.js']){
-   const url='./src/'+entry+'?v='+(entry==='assets.js'?38:39)
+   const url='./src/'+entry+'?v='+(entry==='assets.js'?38:40)
    assert.ok(core.includes(url))
    assert.ok(entry==='assets.js'?read('src/app.js').includes('./assets.js?v=38'):read('index.html').includes(url))
  }
@@ -130,10 +130,12 @@ test('口味食物有重力、反弹和支撑，拖住不动，松手后重新�
    assert.ok(b.x>=b.r-.1&&b.x<=w-b.r+.1&&b.y>0&&b.y<=h-b.r+.1)
    assert.ok(h-b.y-b.r<2||bodies.some(o=>o.y>b.y&&Math.hypot(b.x-o.x,b.y-o.y)<b.r+o.r+2))
   }
-  main.y=main.r;main.vx=main.vy=0
+  main.y=main.r;main.vx=main.vy=0;main.angle=2.3
   for(let n=0;n<25;n++)stepTaste(bodies,w,h,main)
   assert.equal(main.y,main.r)
+  assert.equal(main.angle,2.3)
   for(let n=0;n<320;n++)stepTaste(bodies,w,h)
   assert.ok(main.y>main.r+5)
+  assert.ok(Math.abs(main.angle+.17)<.02,'松手后主图上的倍数恢复可读角度')
  }
 })
